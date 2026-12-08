@@ -1,0 +1,6 @@
+{
+  "name": "Bible Verse Poster Studio",
+  "description": "An offline-first Catholic-inspired Android studio for crafting Scripture verse posters with built-in backgrounds and manual typography.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

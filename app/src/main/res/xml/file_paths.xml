@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path
+        name="saved_posters"
+        path="saved_posters/" />
+    <cache-path
+        name="shared_exports"
+        path="shared_exports/" />
+</paths>

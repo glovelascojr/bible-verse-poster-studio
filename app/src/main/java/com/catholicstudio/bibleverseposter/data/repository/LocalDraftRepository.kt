@@ -1,0 +1,156 @@
+package com.catholicstudio.bibleverseposter.data.repository
+
+import com.catholicstudio.bibleverseposter.data.local.db.PosterDraftDao
+import com.catholicstudio.bibleverseposter.data.local.db.PosterDraftEntity
+import com.catholicstudio.bibleverseposter.data.local.db.PosterEditorStateCodec
+import com.catholicstudio.bibleverseposter.domain.model.BackgroundSourceType
+import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
+import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
+import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+class LocalDraftRepository(
+    private val posterDraftDao: PosterDraftDao
+) : DraftRepository {
+
+    private val writeMutex = Mutex()
+
+    override fun observeActiveDraft(): Flow<PosterDraft?> {
+        return posterDraftDao.observeActiveDraft()
+            .map { it?.toDomain() }
+            .catch { emit(null) }
+    }
+
+    override suspend fun getActiveDraft(): Result<PosterDraft?> {
+        return runCatching {
+            posterDraftDao.getActiveDraft()?.toDomain()
+        }
+    }
+
+    override suspend fun getDraftById(draftId: String): Result<PosterDraft?> {
+        return runCatching {
+            posterDraftDao.getDraftById(draftId)?.toDomain()
+        }
+    }
+
+    override suspend fun saveDraft(draft: PosterDraft): Result<PosterDraft> {
+        return writeMutex.withLock {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val updatedDraft = draft.copy(
+                    updatedAtEpochMs = maxOf(now, draft.updatedAtEpochMs)
+                )
+                posterDraftDao.upsertDraft(updatedDraft.toEntity(isActive = true))
+                updatedDraft
+            }
+        }
+    }
+
+    override suspend fun updateSelectedBackground(
+        backgroundId: String,
+        sourceType: BackgroundSourceType,
+        defaultLanguage: String
+    ): Result<PosterDraft> {
+        return writeMutex.withLock {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val existing = posterDraftDao.getActiveDraft()?.toDomain()
+                val updated = if (existing != null) {
+                    existing.copy(
+                        selectedBackgroundId = backgroundId,
+                        selectedBackgroundType = sourceType,
+                        updatedAtEpochMs = maxOf(now, existing.updatedAtEpochMs)
+                    )
+                } else {
+                    PosterDraft(
+                        language = defaultLanguage,
+                        selectedBackgroundId = backgroundId,
+                        selectedBackgroundType = sourceType,
+                        createdAtEpochMs = now,
+                        updatedAtEpochMs = now
+                    )
+                }
+                posterDraftDao.upsertDraft(updated.toEntity(isActive = true))
+                updated
+            }
+        }
+    }
+
+    override suspend fun updateEditorState(
+        draftId: String,
+        editorState: PosterEditorState
+    ): Result<PosterDraft> {
+        return writeMutex.withLock {
+            runCatching {
+                val existing = posterDraftDao.getDraftById(draftId)?.toDomain()
+                    ?: throw IllegalStateException("Draft $draftId not found")
+                val now = System.currentTimeMillis()
+                val updated = existing.copy(
+                    editorState = editorState,
+                    updatedAtEpochMs = maxOf(now, existing.updatedAtEpochMs)
+                )
+                posterDraftDao.upsertDraft(updated.toEntity(isActive = true))
+                updated
+            }
+        }
+    }
+
+    override suspend fun startNewDraft(defaultLanguage: String): Result<PosterDraft> {
+        return writeMutex.withLock {
+            runCatching {
+                posterDraftDao.deactivateActiveDrafts()
+                val now = System.currentTimeMillis()
+                PosterDraft(
+                    language = defaultLanguage,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now
+                )
+            }
+        }
+    }
+
+    override suspend fun clearDraft(draftId: String): Result<Unit> {
+        return writeMutex.withLock {
+            runCatching {
+                posterDraftDao.deleteDraftById(draftId)
+            }
+        }
+    }
+
+    private fun PosterDraftEntity.toDomain(): PosterDraft {
+        return PosterDraft(
+            id = id,
+            verseText = verseText,
+            reference = reference,
+            language = language,
+            reflection = reflection,
+            signature = signature,
+            selectedBackgroundId = selectedBackgroundId,
+            selectedBackgroundType = BackgroundSourceType.fromStoredValue(selectedBackgroundType),
+            editorState = PosterEditorStateCodec.decodeOrDefault(editorStateJson),
+            createdAtEpochMs = createdAtEpochMs,
+            updatedAtEpochMs = updatedAtEpochMs
+        )
+    }
+
+    private fun PosterDraft.toEntity(isActive: Boolean): PosterDraftEntity {
+        return PosterDraftEntity(
+            id = id,
+            verseText = verseText,
+            reference = reference,
+            language = language,
+            reflection = reflection,
+            signature = signature,
+            createdAtEpochMs = createdAtEpochMs,
+            updatedAtEpochMs = updatedAtEpochMs,
+            isActive = isActive,
+            selectedBackgroundId = selectedBackgroundId,
+            selectedBackgroundType = selectedBackgroundType?.name,
+            editorStateJson = PosterEditorStateCodec.encode(editorState)
+        )
+    }
+}
