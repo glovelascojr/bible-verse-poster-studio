@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.catholicstudio.bibleverseposter.data.local.export.PosterShareHelper
+import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.SavedPoster
 import com.catholicstudio.bibleverseposter.ui.components.ExportAndShareSheet
 import com.catholicstudio.bibleverseposter.ui.components.PosterCanvasSurface
@@ -272,6 +273,7 @@ fun PosterDetailScreen(
                                 snapVerticalCenter = false,
                                 snapHorizontalCenter = false,
                                 isInteractive = false,
+                                stockReloadTrigger = uiState.stockReloadTrigger,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -408,6 +410,17 @@ fun PosterDetailScreen(
                                     stringResource(R.string.detail_export_not_yet)
                                 }
                             )
+                            val stockItem = uiState.backgroundItem as? PosterBackgroundItem.Stock
+                            if (stockItem != null) {
+                                DetailMetadataRow(
+                                    label = stringResource(R.string.detail_meta_attribution),
+                                    value = stockItem.attribution
+                                )
+                                DetailMetadataRow(
+                                    label = stringResource(R.string.detail_meta_license),
+                                    value = "${stockItem.metadata.provider.displayName} • ${stockItem.licenseInfo}"
+                                )
+                            }
                         }
                     }
 

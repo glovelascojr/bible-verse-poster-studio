@@ -22,10 +22,16 @@ class PosterShareHelper(
         file: File,
         title: String,
         reference: String,
-        chooserTitle: String
+        chooserTitle: String,
+        attributionText: String? = null
     ): Intent? {
         val contentUri = getShareContentUri(file) ?: return null
-        val shareText = if (reference.isNotBlank()) "$reference — $title" else title
+        val baseText = if (reference.isNotBlank()) "$reference — $title" else title
+        val shareText = if (!attributionText.isNullOrBlank()) {
+            "$baseText\n\n$attributionText"
+        } else {
+            baseText
+        }
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, contentUri)

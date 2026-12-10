@@ -500,6 +500,15 @@ class UnsplashProviderTest {
         assertTrue(tracked2 is StockDownloadTrackingResult.Tracked)
         assertEquals(3, fakeClient.capturedRequests.size)
 
+        // Action-scoped tracking deduplicates the same actionId but tracks genuinely new insertions
+        val action1First = provider.trackDownloadIfRequired(image, qualifyingActionId = "action-1")
+        val action1Repeat = provider.trackDownloadIfRequired(image, qualifyingActionId = "action-1")
+        val action2New = provider.trackDownloadIfRequired(image, qualifyingActionId = "action-2")
+        assertTrue(action1First is StockDownloadTrackingResult.Tracked)
+        assertTrue(action1Repeat is StockDownloadTrackingResult.Tracked)
+        assertTrue(action2New is StockDownloadTrackingResult.Tracked)
+        assertEquals(5, fakeClient.capturedRequests.size)
+
         // BackendProxy mode routes tracking through proxy endpoint without exposing client keys
         val proxyClient = FakeStockHttpClient {
             StockHttpResult.Success(StockHttpResponse(200, """{"ok":true}"""))

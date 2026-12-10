@@ -368,6 +368,11 @@ class StockProviderArchitectureTest {
         ).getOrThrow()
 
         assertFalse(pixabayImage.licenseInfo.allowsStandaloneRedistribution)
+        assertTrue(
+            pixabayProvider.prepareDownload(
+                StockImageDownloadRequest(pixabayImage, StockDownloadVariant.POSTER_OPTIMIZED)
+            ) is StockDownloadPreparationResult.ComplianceRejected
+        )
         assertTrue(pixabayProvider.trackDownloadIfRequired(pixabayImage) is StockDownloadTrackingResult.NotRequired)
     }
 }

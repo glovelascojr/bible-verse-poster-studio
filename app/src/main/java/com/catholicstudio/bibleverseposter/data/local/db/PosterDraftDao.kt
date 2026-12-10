@@ -17,6 +17,9 @@ interface PosterDraftDao {
     @Query("SELECT * FROM poster_drafts WHERE id = :draftId LIMIT 1")
     suspend fun getDraftById(draftId: String): PosterDraftEntity?
 
+    @Query("SELECT * FROM poster_drafts ORDER BY isActive DESC, updatedAtEpochMs DESC")
+    suspend fun getAllDraftsOnce(): List<PosterDraftEntity>
+
     @Query("SELECT COUNT(*) FROM poster_drafts")
     suspend fun countDrafts(): Int
 
@@ -31,6 +34,9 @@ interface PosterDraftDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDraft(draft: PosterDraftEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRestoredDraftAbort(draft: PosterDraftEntity)
 
     @Query("UPDATE poster_drafts SET isActive = 0 WHERE isActive = 1")
     suspend fun deactivateActiveDrafts()

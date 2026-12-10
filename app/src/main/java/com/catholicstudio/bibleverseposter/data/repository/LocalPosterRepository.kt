@@ -6,12 +6,14 @@ import com.catholicstudio.bibleverseposter.data.local.db.PosterEntity
 import com.catholicstudio.bibleverseposter.data.local.export.PosterStorageManager
 import com.catholicstudio.bibleverseposter.domain.model.AspectRatioPreset
 import com.catholicstudio.bibleverseposter.domain.model.BackgroundSourceType
+import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraftSummary
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.SavedPoster
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PosterRepository
+import com.catholicstudio.bibleverseposter.domain.repository.resolvePosterBackground
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -59,7 +61,11 @@ class LocalPosterRepository(
                 val effectiveState = editorStateOverride ?: draft.editorState
                 val now = System.currentTimeMillis()
                 val draftSnapshot = draft.copy(editorState = effectiveState)
-                val backgroundItem = backgroundRepository?.findBackgroundById(draftSnapshot.selectedBackgroundId)
+                val backgroundItem = resolveEffectiveBackground(
+                    backgroundId = draftSnapshot.selectedBackgroundId,
+                    backgroundType = draftSnapshot.selectedBackgroundType,
+                    editorState = effectiveState
+                )
                 val thumbnailPath = storageManager?.generateThumbnailFile(
                     draft = draftSnapshot,
                     backgroundItem = backgroundItem,
@@ -107,24 +113,35 @@ class LocalPosterRepository(
                 val oldExportPath = existing.exportedImagePath
 
                 val existingDomain = existing.toDomain()
+                val effectiveEditorState = if (backgroundType != BackgroundSourceType.STOCK &&
+                    editorState.stockBackground != null
+                ) {
+                    editorState.copy(stockBackground = null)
+                } else {
+                    editorState
+                }
                 val updatedDraft = existingDomain.toEditableDraft().copy(
                     selectedBackgroundId = backgroundId,
                     selectedBackgroundType = backgroundType,
-                    editorState = editorState
+                    editorState = effectiveEditorState
                 )
-                val backgroundItem = backgroundRepository?.findBackgroundById(backgroundId)
+                val backgroundItem = resolveEffectiveBackground(
+                    backgroundId = backgroundId,
+                    backgroundType = backgroundType,
+                    editorState = effectiveEditorState
+                )
                 val newThumbnailPath = storageManager?.generateThumbnailFile(
                     draft = updatedDraft,
                     backgroundItem = backgroundItem,
-                    editorState = editorState
+                    editorState = effectiveEditorState
                 )
 
                 val now = maxOf(System.currentTimeMillis(), existing.updatedAtEpochMs)
                 posterDao.updatePosterDesign(
                     posterId = posterId,
-                    editorStateJson = PosterEditorStateCodec.encode(editorState),
-                    layoutPreset = editorState.layoutPreset.name,
-                    aspectRatio = editorState.aspectRatio.name,
+                    editorStateJson = PosterEditorStateCodec.encode(effectiveEditorState),
+                    layoutPreset = effectiveEditorState.layoutPreset.name,
+                    aspectRatio = effectiveEditorState.aspectRatio.name,
                     backgroundKey = backgroundId.orEmpty(),
                     backgroundType = backgroundType?.name,
                     thumbnailPath = newThumbnailPath,
@@ -138,7 +155,7 @@ class LocalPosterRepository(
                     ?: existingDomain.copy(
                         backgroundId = backgroundId,
                         backgroundType = backgroundType,
-                        editorState = editorState,
+                        editorState = effectiveEditorState,
                         thumbnailPath = newThumbnailPath,
                         exportedImagePath = null,
                         updatedAtEpochMs = now
@@ -168,7 +185,11 @@ class LocalPosterRepository(
                 val domain = existing.toDomain()
                 val copyTitle = "${existing.title} (Copy)"
                 val now = System.currentTimeMillis()
-                val backgroundItem = backgroundRepository?.findBackgroundById(domain.backgroundId)
+                val backgroundItem = resolveEffectiveBackground(
+                    backgroundId = domain.backgroundId,
+                    backgroundType = domain.backgroundType,
+                    editorState = domain.editorState
+                )
                 val newThumbnailPath = storageManager?.generateThumbnailFile(
                     draft = domain.toEditableDraft(),
                     backgroundItem = backgroundItem,
@@ -255,6 +276,21 @@ class LocalPosterRepository(
                 storageManager?.cleanupOrphanedFiles(referencedPaths)
                 Unit
             }
+        }
+    }
+
+    private suspend fun resolveEffectiveBackground(
+        backgroundId: String?,
+        backgroundType: BackgroundSourceType?,
+        editorState: PosterEditorState
+    ): PosterBackgroundItem? {
+        val repo = backgroundRepository
+        return if (repo != null) {
+            resolvePosterBackground(repo, backgroundId, backgroundType, editorState)
+        } else if (backgroundType == BackgroundSourceType.STOCK) {
+            editorState.stockBackground?.let { PosterBackgroundItem.Stock(it) }
+        } else {
+            null
         }
     }
 

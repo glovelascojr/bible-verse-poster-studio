@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.catholicstudio.bibleverseposter.domain.model.BackgroundSourceType
 import com.catholicstudio.bibleverseposter.domain.model.ImportedBackground
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
@@ -11,7 +12,12 @@ import com.catholicstudio.bibleverseposter.domain.repository.BackgroundUsageChec
 import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PosterRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PreferencesRepository
+import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingService
+import com.catholicstudio.bibleverseposter.domain.stock.StockImageSelectionHandoff
+import com.catholicstudio.bibleverseposter.domain.stock.StockProcessingResult
 import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -29,16 +35,23 @@ class BackgroundThemesViewModel(
     private val draftRepository: DraftRepository,
     private val preferencesRepository: PreferencesRepository,
     private val savedPosterId: Long? = null,
-    private val posterRepository: PosterRepository? = null
+    private val posterRepository: PosterRepository? = null,
+    private val stockImageProcessingService: StockImageProcessingService? = null
 ) : ViewModel() {
 
     private val _savedPosterBackgroundAppliedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val savedPosterBackgroundAppliedEvents: SharedFlow<Unit> =
         _savedPosterBackgroundAppliedEvents.asSharedFlow()
 
+    private val _openEditorForDraftEvents = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val openEditorForDraftEvents: SharedFlow<String> = _openEditorForDraftEvents.asSharedFlow()
+
     private val filterState = MutableStateFlow(BackgroundFilter.ALL)
     private val searchQueryState = MutableStateFlow("")
     private val dialogAndFeedbackState = MutableStateFlow(DialogAndFeedbackState())
+
+    private var stockProcessingJob: Job? = null
+    private var lastProcessedHandoffKey: String? = null
 
     private val builtInItems: List<PosterBackgroundItem.BuiltIn> =
         backgroundRepository.getBuiltInBackgrounds().map { PosterBackgroundItem.BuiltIn(it) }
@@ -114,7 +127,8 @@ class BackgroundThemesViewModel(
                     renameInputText = transientState.renameInputText,
                     deleteConfirmation = transientState.deleteConfirmation,
                     isImporting = transientState.isImporting,
-                    feedback = transientState.feedback
+                    feedback = transientState.feedback,
+                    stockProcessing = transientState.stockProcessing
                 )
             }.collect { newState ->
                 _uiState.value = newState
@@ -138,6 +152,159 @@ class BackgroundThemesViewModel(
         dialogAndFeedbackState.update { it.copy(previewItem = null) }
     }
 
+    fun onProcessStockHandoff(
+        handoff: StockImageSelectionHandoff,
+        onClearPending: () -> Unit
+    ) {
+        val processor = stockImageProcessingService ?: return
+        val handoffKey = "${handoff.selectionActionId}|${handoff.stockImage.stableId}|${handoff.selectedAtEpochMs}"
+        val currentProcessing = dialogAndFeedbackState.value.stockProcessing
+        if (currentProcessing is StockProcessingUiState.Processing &&
+            currentProcessing.handoff == handoff
+        ) {
+            return
+        }
+        if (lastProcessedHandoffKey == handoffKey) {
+            return
+        }
+        lastProcessedHandoffKey = handoffKey
+        launchStockProcessing(handoff = handoff, onClearPending = onClearPending, processor = processor)
+    }
+
+    fun onRetryStockHandoff(onClearPending: () -> Unit) {
+        val processor = stockImageProcessingService ?: return
+        val errorState = dialogAndFeedbackState.value.stockProcessing as? StockProcessingUiState.Error ?: return
+        launchStockProcessing(
+            handoff = errorState.handoff,
+            onClearPending = onClearPending,
+            processor = processor
+        )
+    }
+
+    fun onCancelStockHandoff(onClearPending: () -> Unit) {
+        stockProcessingJob?.cancel()
+        stockProcessingJob = null
+        lastProcessedHandoffKey = null
+        onClearPending()
+        dialogAndFeedbackState.update {
+            it.copy(stockProcessing = StockProcessingUiState.Idle)
+        }
+    }
+
+    private fun launchStockProcessing(
+        handoff: StockImageSelectionHandoff,
+        onClearPending: () -> Unit,
+        processor: StockImageProcessingService
+    ) {
+        stockProcessingJob?.cancel()
+        dialogAndFeedbackState.update {
+            it.copy(
+                stockProcessing = StockProcessingUiState.Processing(handoff),
+                feedback = null
+            )
+        }
+        stockProcessingJob = viewModelScope.launch {
+            try {
+                when (val result = processor.processConfirmedSelection(handoff)) {
+                    is StockProcessingResult.Success -> {
+                        if (savedPosterId != null && posterRepository != null) {
+                            val poster = posterRepository.getPosterById(savedPosterId).getOrNull()
+                            if (poster == null) {
+                                dialogAndFeedbackState.update {
+                                    it.copy(
+                                        stockProcessing = StockProcessingUiState.Error(
+                                            handoff = handoff,
+                                            title = "Poster Unavailable",
+                                            message = "Saved poster could not be loaded to apply this stock background."
+                                        )
+                                    )
+                                }
+                                return@launch
+                            }
+                            posterRepository.updatePosterDesign(
+                                posterId = savedPosterId,
+                                editorState = poster.editorState.copy(stockBackground = result.metadata),
+                                backgroundId = result.metadata.stableId,
+                                backgroundType = BackgroundSourceType.STOCK
+                            ).onSuccess {
+                                onClearPending()
+                                dialogAndFeedbackState.update {
+                                    it.copy(
+                                        stockProcessing = StockProcessingUiState.Idle,
+                                        previewItem = null,
+                                        feedback = ThemesFeedback.BackgroundSelected(result.backgroundItem.displayName)
+                                    )
+                                }
+                                _savedPosterBackgroundAppliedEvents.tryEmit(Unit)
+                            }.onFailure { err ->
+                                dialogAndFeedbackState.update {
+                                    it.copy(
+                                        stockProcessing = StockProcessingUiState.Error(
+                                            handoff = handoff,
+                                            title = "Unable to Apply Background",
+                                            message = err.message ?: "Unable to update poster background."
+                                        )
+                                    )
+                                }
+                            }
+                        } else {
+                            val defaultLanguage = runCatching {
+                                preferencesRepository.observePreferences().first().defaultLanguage
+                            }.getOrDefault("English")
+                            draftRepository.applyStockBackground(
+                                metadata = result.metadata,
+                                defaultLanguage = defaultLanguage
+                            ).onSuccess { updatedDraft ->
+                                onClearPending()
+                                dialogAndFeedbackState.update {
+                                    it.copy(
+                                        stockProcessing = StockProcessingUiState.Idle,
+                                        previewItem = null,
+                                        feedback = ThemesFeedback.BackgroundSelected(result.backgroundItem.displayName)
+                                    )
+                                }
+                                _openEditorForDraftEvents.tryEmit(updatedDraft.id)
+                            }.onFailure { err ->
+                                dialogAndFeedbackState.update {
+                                    it.copy(
+                                        stockProcessing = StockProcessingUiState.Error(
+                                            handoff = handoff,
+                                            title = "Unable to Save Draft",
+                                            message = err.message ?: "Unable to apply selected stock background to draft."
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is StockProcessingResult.Failure -> {
+                        if (result.isCancelled) {
+                            onClearPending()
+                            dialogAndFeedbackState.update {
+                                it.copy(stockProcessing = StockProcessingUiState.Idle)
+                            }
+                        } else {
+                            dialogAndFeedbackState.update {
+                                it.copy(
+                                    stockProcessing = StockProcessingUiState.Error(
+                                        handoff = handoff,
+                                        title = result.title,
+                                        message = result.message,
+                                        isTrackingFailure = result.isTrackingFailure
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (_: CancellationException) {
+                dialogAndFeedbackState.update {
+                    it.copy(stockProcessing = StockProcessingUiState.Idle)
+                }
+            }
+        }
+    }
+
     fun onSelectBackground(item: PosterBackgroundItem) {
         viewModelScope.launch {
             if (savedPosterId != null && posterRepository != null) {
@@ -150,9 +317,16 @@ class BackgroundThemesViewModel(
                     }
                     return@launch
                 }
+                val nextEditorState = if (item.sourceType == BackgroundSourceType.STOCK &&
+                    item is PosterBackgroundItem.Stock
+                ) {
+                    poster.editorState.copy(stockBackground = item.metadata)
+                } else {
+                    poster.editorState.copy(stockBackground = null)
+                }
                 posterRepository.updatePosterDesign(
                     posterId = savedPosterId,
-                    editorState = poster.editorState,
+                    editorState = nextEditorState,
                     backgroundId = item.id,
                     backgroundType = item.sourceType
                 ).onSuccess {
@@ -319,13 +493,19 @@ class BackgroundThemesViewModel(
         dialogAndFeedbackState.update { it.copy(feedback = null) }
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        stockProcessingJob?.cancel()
+    }
+
     private data class DialogAndFeedbackState(
         val previewItem: PosterBackgroundItem? = null,
         val renameTarget: ImportedBackground? = null,
         val renameInputText: String = "",
         val deleteConfirmation: DeleteConfirmationState? = null,
         val isImporting: Boolean = false,
-        val feedback: ThemesFeedback? = null
+        val feedback: ThemesFeedback? = null,
+        val stockProcessing: StockProcessingUiState = StockProcessingUiState.Idle
     )
 
     class Factory(
@@ -333,7 +513,8 @@ class BackgroundThemesViewModel(
         private val draftRepository: DraftRepository,
         private val preferencesRepository: PreferencesRepository,
         private val savedPosterId: Long? = null,
-        private val posterRepository: PosterRepository? = null
+        private val posterRepository: PosterRepository? = null,
+        private val stockImageProcessingService: StockImageProcessingService? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -342,7 +523,8 @@ class BackgroundThemesViewModel(
                 draftRepository = draftRepository,
                 preferencesRepository = preferencesRepository,
                 savedPosterId = savedPosterId,
-                posterRepository = posterRepository
+                posterRepository = posterRepository,
+                stockImageProcessingService = stockImageProcessingService
             ) as T
         }
     }

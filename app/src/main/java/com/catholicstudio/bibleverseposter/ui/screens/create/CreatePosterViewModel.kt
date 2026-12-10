@@ -7,6 +7,7 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PreferencesRepository
+import com.catholicstudio.bibleverseposter.domain.repository.resolvePosterBackground
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -47,8 +48,11 @@ class CreatePosterViewModel(
             restoredResult
                 .onSuccess { restoredDraft ->
                     if (restoredDraft != null) {
-                        val resolvedBg = backgroundRepository.findBackgroundById(
-                            restoredDraft.selectedBackgroundId
+                        val resolvedBg = resolvePosterBackground(
+                            backgroundRepository = backgroundRepository,
+                            backgroundId = restoredDraft.selectedBackgroundId,
+                            backgroundType = restoredDraft.selectedBackgroundType,
+                            editorState = restoredDraft.editorState
                         )
                         _uiState.update { current ->
                             // Only overwrite text if user hasn't already started typing during init
@@ -129,7 +133,12 @@ class CreatePosterViewModel(
                     currentDraft.editorState
                 }
 
-                val resolvedBg = backgroundRepository.findBackgroundById(nextBgId)
+                val resolvedBg = resolvePosterBackground(
+                    backgroundRepository = backgroundRepository,
+                    backgroundId = nextBgId,
+                    backgroundType = nextBgType,
+                    editorState = nextEditorState
+                )
                 _uiState.update { current ->
                     current.copy(
                         draft = current.draft.copy(

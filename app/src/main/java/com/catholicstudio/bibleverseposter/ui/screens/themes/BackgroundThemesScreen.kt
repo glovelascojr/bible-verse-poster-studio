@@ -58,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,8 +94,16 @@ fun BackgroundThemesScreen(
     onOpenStockBrowser: (() -> Unit)? = null,
     pendingStockHandoff: StockImageSelectionHandoff? = null,
     onDismissStockHandoff: () -> Unit = {},
+    onProcessStockHandoff: ((StockImageSelectionHandoff, () -> Unit) -> Unit)? = null,
+    onRetryStockHandoff: () -> Unit = {},
+    onCancelStockHandoff: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    LaunchedEffect(pendingStockHandoff, onProcessStockHandoff) {
+        if (pendingStockHandoff != null && onProcessStockHandoff != null) {
+            onProcessStockHandoff(pendingStockHandoff, onDismissStockHandoff)
+        }
+    }
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -290,7 +299,10 @@ fun BackgroundThemesScreen(
                 }
             }
 
-            if (pendingStockHandoff != null) {
+            if (pendingStockHandoff != null &&
+                uiState.stockProcessing is StockProcessingUiState.Idle &&
+                onProcessStockHandoff == null
+            ) {
                 item(key = "stock_handoff_banner", span = { GridItemSpan(maxLineSpan) }) {
                     Surface(
                         modifier = Modifier
@@ -495,6 +507,72 @@ fun BackgroundThemesScreen(
                 }
             }
         )
+    }
+
+    when (val stockState = uiState.stockProcessing) {
+        StockProcessingUiState.Idle -> Unit
+        is StockProcessingUiState.Processing -> {
+            AlertDialog(
+                onDismissRequest = onCancelStockHandoff,
+                modifier = Modifier.testTag("themes_stock_processing_card"),
+                title = { Text(stringResource(R.string.themes_stock_processing_title)) },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.themes_stock_processing_body,
+                                stockState.handoff.attributionText,
+                                stockState.handoff.stockImage.provider.displayName
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = onCancelStockHandoff,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("themes_stock_cancel_processing_button")
+                    ) {
+                        Text(stringResource(R.string.themes_stock_cancel_action))
+                    }
+                }
+            )
+        }
+        is StockProcessingUiState.Error -> {
+            AlertDialog(
+                onDismissRequest = onCancelStockHandoff,
+                modifier = Modifier.testTag("themes_stock_error_card"),
+                title = { Text(stockState.title) },
+                text = { Text(stockState.message) },
+                confirmButton = {
+                    Button(
+                        onClick = onRetryStockHandoff,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("themes_stock_retry_button")
+                    ) {
+                        Text(stringResource(R.string.themes_stock_retry_action))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = onCancelStockHandoff,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("themes_stock_cancel_button")
+                    ) {
+                        Text(stringResource(R.string.themes_stock_cancel_action))
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -877,6 +955,7 @@ private fun categoryLabelForItem(item: PosterBackgroundItem): String {
     return when (item) {
         is PosterBackgroundItem.Imported -> stringResource(R.string.themes_imported_category)
         is PosterBackgroundItem.BuiltIn -> stringResource(categoryTitleRes(item.design.category))
+        is PosterBackgroundItem.Stock -> item.metadata.provider.displayName
     }
 }
 

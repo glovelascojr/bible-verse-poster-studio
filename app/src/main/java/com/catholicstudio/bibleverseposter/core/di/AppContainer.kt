@@ -1,27 +1,40 @@
 package com.catholicstudio.bibleverseposter.core.di
 
 import android.content.Context
+import com.catholicstudio.bibleverseposter.data.local.backup.BackupPackageExporter
+import com.catholicstudio.bibleverseposter.data.local.backup.BackupPackageInspector
+import com.catholicstudio.bibleverseposter.data.local.backup.BackupRestoreManager
 import com.catholicstudio.bibleverseposter.data.local.backgrounds.ImportedBackgroundStorageManager
+import com.catholicstudio.bibleverseposter.data.local.backgrounds.StockTempFileManager
 import com.catholicstudio.bibleverseposter.data.local.datastore.StudioPreferencesDataStore
 import com.catholicstudio.bibleverseposter.data.local.db.PosterDatabase
 import com.catholicstudio.bibleverseposter.data.local.export.PosterExportRenderer
 import com.catholicstudio.bibleverseposter.data.local.export.PosterShareHelper
 import com.catholicstudio.bibleverseposter.data.local.export.PosterStorageManager
 import com.catholicstudio.bibleverseposter.data.remote.stock.StockBackgroundProviderRegistry
+import com.catholicstudio.bibleverseposter.data.remote.stock.StockImageProcessingManager
 import com.catholicstudio.bibleverseposter.data.remote.stock.config.DefaultDisabledStockProviderConfigProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.network.OkHttpStockBinaryDownloader
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.OkHttpStockHttpClient
+import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockBinaryDownloader
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpClient
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
+import com.catholicstudio.bibleverseposter.data.repository.LocalBackupRepository
 import com.catholicstudio.bibleverseposter.data.repository.LocalBackgroundRepository
 import com.catholicstudio.bibleverseposter.data.repository.LocalDraftRepository
 import com.catholicstudio.bibleverseposter.data.repository.LocalPosterRepository
 import com.catholicstudio.bibleverseposter.data.repository.LocalPreferencesRepository
+import com.catholicstudio.bibleverseposter.domain.repository.BackupRepository
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PosterRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PreferencesRepository
+import com.example.BuildConfig
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignLayoutEngine
+import com.catholicstudio.bibleverseposter.domain.autodesign.LocalAutoDesignLayoutEngine
+import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingService
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderConfigProvider
 import com.catholicstudio.bibleverseposter.domain.stock.StockSelectionHandoffStore
 
@@ -41,12 +54,57 @@ class AppContainer(context: Context) {
         ImportedBackgroundStorageManager(appContext)
     }
 
+    val stockTempFileManager: StockTempFileManager by lazy {
+        StockTempFileManager(appContext)
+    }
+
+    val stockProviderConfigProvider: StockProviderConfigProvider by lazy {
+        DefaultDisabledStockProviderConfigProvider()
+    }
+
+    val stockHttpClient: StockHttpClient by lazy {
+        OkHttpStockHttpClient()
+    }
+
+    val stockBinaryDownloader: StockBinaryDownloader by lazy {
+        OkHttpStockBinaryDownloader()
+    }
+
+    val stockBackgroundProviderRegistry: StockBackgroundProviderRegistry by lazy {
+        StockBackgroundProviderRegistry(
+            providers = listOf(
+                PixabayProvider(stockProviderConfigProvider, stockHttpClient),
+                PexelsProvider(stockProviderConfigProvider, stockHttpClient),
+                UnsplashProvider(stockProviderConfigProvider, stockHttpClient)
+            )
+        )
+    }
+
+    val stockImageProcessingService: StockImageProcessingService by lazy {
+        StockImageProcessingManager(
+            providerRegistry = stockBackgroundProviderRegistry,
+            binaryDownloader = stockBinaryDownloader,
+            tempFileManager = stockTempFileManager
+        )
+    }
+
+    val stockSelectionHandoffStore: StockSelectionHandoffStore by lazy {
+        StockSelectionHandoffStore()
+    }
+
     val posterExportRenderer: PosterExportRenderer by lazy {
-        PosterExportRenderer(appContext)
+        PosterExportRenderer(
+            context = appContext,
+            stockTempFileManager = stockTempFileManager
+        )
     }
 
     val posterStorageManager: PosterStorageManager by lazy {
-        PosterStorageManager(appContext, posterExportRenderer)
+        PosterStorageManager(
+            context = appContext,
+            exportRenderer = posterExportRenderer,
+            stockImageProcessingService = stockImageProcessingService
+        )
     }
 
     val posterShareHelper: PosterShareHelper by lazy {
@@ -78,25 +136,27 @@ class AppContainer(context: Context) {
         LocalPreferencesRepository(preferencesDataStore)
     }
 
-    val stockProviderConfigProvider: StockProviderConfigProvider by lazy {
-        DefaultDisabledStockProviderConfigProvider()
+    val autoDesignLayoutEngine: AutoDesignLayoutEngine by lazy {
+        LocalAutoDesignLayoutEngine()
     }
 
-    val stockHttpClient: StockHttpClient by lazy {
-        OkHttpStockHttpClient()
-    }
-
-    val stockBackgroundProviderRegistry: StockBackgroundProviderRegistry by lazy {
-        StockBackgroundProviderRegistry(
-            providers = listOf(
-                PixabayProvider(stockProviderConfigProvider, stockHttpClient),
-                PexelsProvider(stockProviderConfigProvider, stockHttpClient),
-                UnsplashProvider(stockProviderConfigProvider, stockHttpClient)
+    val backupRepository: BackupRepository by lazy {
+        val inspector = BackupPackageInspector(context = appContext)
+        LocalBackupRepository(
+            exporter = BackupPackageExporter(
+                context = appContext,
+                database = database,
+                preferencesRepository = preferencesRepository,
+                appVersionName = BuildConfig.VERSION_NAME,
+                appVersionCode = BuildConfig.VERSION_CODE
+            ),
+            inspector = inspector,
+            restoreManager = BackupRestoreManager(
+                context = appContext,
+                database = database,
+                preferencesRepository = preferencesRepository,
+                inspector = inspector
             )
         )
-    }
-
-    val stockSelectionHandoffStore: StockSelectionHandoffStore by lazy {
-        StockSelectionHandoffStore()
     }
 }

@@ -184,7 +184,8 @@ data class PosterEditorState(
     val signatureBlock: TextBlockConfig = PosterLayoutPresetDefinitions.classicCatholic().signatureBlock,
     val textEffects: TextEffectsConfig = PosterLayoutPresetDefinitions.classicCatholic().textEffects,
     val decorativeElements: DecorativeElementsConfig = PosterLayoutPresetDefinitions.classicCatholic().decorativeElements,
-    val backgroundAdjustments: BackgroundAdjustmentsConfig = BackgroundAdjustmentsConfig()
+    val backgroundAdjustments: BackgroundAdjustmentsConfig = BackgroundAdjustmentsConfig(),
+    val stockBackground: StockPosterBackgroundMetadata? = null
 ) {
     fun blockFor(target: PosterTextBlockTarget): TextBlockConfig = when (target) {
         PosterTextBlockTarget.VERSE -> verseBlock
@@ -226,7 +227,8 @@ object PosterLayoutPresetDefinitions {
         aspectRatio: AspectRatioPreset = AspectRatioPreset.RATIO_4_5,
         customAspectWidth: Float = 3f,
         customAspectHeight: Float = 4f,
-        preserveBackgroundAdjustments: BackgroundAdjustmentsConfig = BackgroundAdjustmentsConfig()
+        preserveBackgroundAdjustments: BackgroundAdjustmentsConfig = BackgroundAdjustmentsConfig(),
+        preserveStockBackground: StockPosterBackgroundMetadata? = null
     ): PosterEditorState {
         val base = when (preset) {
             EditorLayoutPreset.CLASSIC_CATHOLIC -> classicCatholic()
@@ -239,7 +241,8 @@ object PosterLayoutPresetDefinitions {
             aspectRatio = aspectRatio,
             customAspectWidth = customAspectWidth,
             customAspectHeight = customAspectHeight,
-            backgroundAdjustments = preserveBackgroundAdjustments
+            backgroundAdjustments = preserveBackgroundAdjustments,
+            stockBackground = preserveStockBackground
         )
     }
 

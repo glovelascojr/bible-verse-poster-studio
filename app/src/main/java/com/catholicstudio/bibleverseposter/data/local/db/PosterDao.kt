@@ -32,6 +32,9 @@ interface PosterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPoster(poster: PosterEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRestoredPosterAbort(poster: PosterEntity): Long
+
     @Query("UPDATE posters SET title = :newTitle, updatedAtEpochMs = :updatedAtEpochMs WHERE id = :posterId")
     suspend fun updatePosterTitle(posterId: Long, newTitle: String, updatedAtEpochMs: Long)
 

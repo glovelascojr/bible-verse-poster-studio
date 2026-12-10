@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,16 +62,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.catholicstudio.bibleverseposter.data.local.export.PosterShareHelper
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignVariationType
 import com.catholicstudio.bibleverseposter.domain.model.AspectRatioPreset
 import com.catholicstudio.bibleverseposter.domain.model.BackgroundAdjustmentsConfig
 import com.catholicstudio.bibleverseposter.domain.model.DecorativeElementsConfig
 import com.catholicstudio.bibleverseposter.domain.model.EditorLayoutPreset
+import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterFontFamily
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextAlign
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextBlockTarget
 import com.catholicstudio.bibleverseposter.domain.model.TextEffectsConfig
 import com.catholicstudio.bibleverseposter.ui.components.ExportAndShareSheet
 import com.catholicstudio.bibleverseposter.ui.components.PosterCanvasSurface
+import com.catholicstudio.bibleverseposter.ui.screens.editor.autodesign.AutoDesignPreviewOverlay
 import com.example.R
 
 @Composable
@@ -124,9 +128,19 @@ fun PosterEditorScreen(
     onResetBlockStyle: () -> Unit,
     onResetBlockPosition: () -> Unit,
     onResetBackgroundAdjustments: () -> Unit,
+    onToggleStockCreditVisibility: (Boolean) -> Unit = {},
+    onRetryLoadStockBackground: () -> Unit = {},
+    onOpenAutoDesignPreviews: () -> Unit = {},
+    onSelectAutoDesignPreview: (AutoDesignVariationType) -> Unit = {},
+    onRetryAutoDesignPreviews: () -> Unit = {},
+    onDismissAutoDesignPreviews: () -> Unit = {},
+    onRequestApplyAutoDesign: (Boolean) -> Unit = {},
+    onDismissApplyAutoDesignConfirm: () -> Unit = {},
+    onConfirmApplyAutoDesign: (Boolean) -> Unit = {},
+    onDismissAppliedAutoDesignBanner: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    BackHandler { onBackClick() }
+    BackHandler(enabled = !uiState.autoDesignPreviewState.isVisible) { onBackClick() }
 
     Column(
         modifier = modifier
@@ -194,6 +208,90 @@ fun PosterEditorScreen(
                             imageVector = Icons.Default.Close,
                             contentDescription = stringResource(R.string.dismiss_message_cd),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        val appliedBannerMessage = uiState.appliedAutoDesignBannerMessage
+        if (appliedBannerMessage != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_auto_design_applied_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        text = appliedBannerMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    IconButton(
+                        onClick = onDismissAppliedAutoDesignBanner,
+                        modifier = Modifier.testTag("editor_dismiss_applied_auto_design_banner")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.dismiss_message_cd),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        val stockBg = uiState.selectedBackground as? PosterBackgroundItem.Stock
+        if (stockBg != null && !uiState.stockBackgroundAvailable) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_stock_unavailable_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = uiState.stockBackgroundStatusMessage
+                            ?: stringResource(
+                                R.string.editor_stock_unavailable_banner,
+                                stockBg.metadata.provider.displayName
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = onRetryLoadStockBackground,
+                        enabled = !uiState.isReloadingStockBackground,
+                        modifier = Modifier.testTag("editor_stock_reload_button")
+                    ) {
+                        Text(
+                            text = if (uiState.isReloadingStockBackground) {
+                                stringResource(R.string.editor_stock_reloading_label)
+                            } else {
+                                stringResource(R.string.editor_stock_reload_button)
+                            }
                         )
                     }
                 }
@@ -280,6 +378,8 @@ fun PosterEditorScreen(
                             onResetBlockStyle = onResetBlockStyle,
                             onResetBlockPosition = onResetBlockPosition,
                             onResetBackgroundAdjustments = onResetBackgroundAdjustments,
+                            onToggleStockCreditVisibility = onToggleStockCreditVisibility,
+                            onOpenAutoDesignPreviews = onOpenAutoDesignPreviews,
                             modifier = Modifier
                                 .weight(0.46f)
                                 .fillMaxHeight()
@@ -331,6 +431,8 @@ fun PosterEditorScreen(
                             onResetBlockStyle = onResetBlockStyle,
                             onResetBlockPosition = onResetBlockPosition,
                             onResetBackgroundAdjustments = onResetBackgroundAdjustments,
+                            onToggleStockCreditVisibility = onToggleStockCreditVisibility,
+                            onOpenAutoDesignPreviews = onOpenAutoDesignPreviews,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(0.55f)
@@ -416,6 +518,23 @@ fun PosterEditorScreen(
         onShareIntentConsumed = onShareIntentConsumed,
         onReportActionError = onReportExportError
     )
+
+    val activeDraft = uiState.draft
+    if (uiState.autoDesignPreviewState.isVisible && activeDraft != null) {
+        AutoDesignPreviewOverlay(
+            previewState = uiState.autoDesignPreviewState,
+            draft = activeDraft,
+            backgroundItem = uiState.selectedBackground,
+            currentEditorState = uiState.editorState,
+            stockReloadTrigger = uiState.stockReloadTrigger,
+            onSelectVariation = onSelectAutoDesignPreview,
+            onRetryGeneration = onRetryAutoDesignPreviews,
+            onDismiss = onDismissAutoDesignPreviews,
+            onRequestApply = onRequestApplyAutoDesign,
+            onDismissApplyConfirm = onDismissApplyAutoDesignConfirm,
+            onConfirmApply = onConfirmApplyAutoDesign
+        )
+    }
 }
 
 @Composable
@@ -585,6 +704,7 @@ private fun ResponsiveCanvasViewport(
                 snapVerticalCenter = uiState.snapVerticalCenter,
                 snapHorizontalCenter = uiState.snapHorizontalCenter,
                 isInteractive = true,
+                stockReloadTrigger = uiState.stockReloadTrigger,
                 onTapBlock = onTapBlock,
                 onDragTransformStart = onDragTransformStart,
                 onDragBlock = onDragBlock,
@@ -623,10 +743,12 @@ private fun EditorControlsPane(
     onResetBlockStyle: () -> Unit,
     onResetBlockPosition: () -> Unit,
     onResetBackgroundAdjustments: () -> Unit,
+    onToggleStockCreditVisibility: (Boolean) -> Unit,
+    onOpenAutoDesignPreviews: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.background(MaterialTheme.colorScheme.background)) {
-        // Active Text Block selector chips
+        // Active Text Block selector chips + Auto-Design Previews quick action
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -635,6 +757,22 @@ private fun EditorControlsPane(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            item(key = "auto_design_quick") {
+                AssistChip(
+                    onClick = onOpenAutoDesignPreviews,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("editor_auto_design_toolbar_button"),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = stringResource(R.string.editor_auto_design_toolbar_cd),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    label = { Text("5 Previews") }
+                )
+            }
             item(key = "block_label") {
                 Text(
                     text = stringResource(R.string.editor_active_block_label) + ":",
@@ -699,7 +837,8 @@ private fun EditorControlsPane(
                 EditorControlTab.PRESETS -> {
                     PresetsPanel(
                         currentPreset = uiState.editorState.layoutPreset,
-                        onSelectPreset = onPresetSelected
+                        onSelectPreset = onPresetSelected,
+                        onOpenAutoDesignPreviews = onOpenAutoDesignPreviews
                     )
                 }
                 EditorControlTab.TYPOGRAPHY -> {
@@ -750,7 +889,8 @@ private fun EditorControlsPane(
                         onChangeBackgroundClick = onBrowseThemesClick,
                         onAdjustmentsChanged = onBackgroundAdjustmentsChanged,
                         onSliderGestureEnded = onSliderGestureEnded,
-                        onResetBackgroundAdjustments = onResetBackgroundAdjustments
+                        onResetBackgroundAdjustments = onResetBackgroundAdjustments,
+                        onToggleStockCreditVisibility = onToggleStockCreditVisibility
                     )
                 }
                 EditorControlTab.FORMAT -> {

@@ -1,36 +1,22 @@
-# Bible Verse Poster Studio
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+</div>
 
-An offline-first Android app for creating Scripture verse posters with built-in backgrounds, custom typography, local drafts, saved posters, and export/share support.
+# Run and deploy your AI Studio app
 
-## Build with GitHub Actions
+This contains everything you need to run your app locally.
 
-Every push to `main` or `master` starts the Android workflow. You can also run it manually from **GitHub → Actions → Build Bible Verse Poster Studio APK → Run workflow**.
+View your app in AI Studio: https://ai.studio/apps/64b81aba-c85b-4475-8daf-88be957d02ca
 
-After a successful run:
-1. Open the completed workflow run.
-2. Scroll to **Artifacts**.
-3. Download `bible-verse-poster-studio-debug-apk`.
-4. Extract the ZIP and install the APK on your Android phone.
+## Run Locally
 
-The workflow uses JDK 21, stable Android SDK 36, the Gradle wrapper, and the default Android debug signing key. No private keystore or API key is required for the debug APK.
+**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
 
-## Upload from an Android phone with Zip2Git
 
-1. Extract `bible-verse-poster-studio.zip` on your phone.
-2. Open Zip2Git and connect/sign in to your GitHub account.
-3. Create a **new public or private repository** named `bible-verse-poster-studio` (or select an empty repository).
-4. Select the extracted project folder. Select the folder contents, not a ZIP nested inside another folder.
-5. Make sure the upload includes the root files: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradle/`, `app/`, and `.github/`.
-6. Set the branch to `main`.
-7. Use this commit message: `Initial upload: Bible Verse Poster Studio`.
-8. Start the upload/push and wait for Zip2Git to report success.
-9. Open the repository on GitHub → **Actions**. Wait for **Build and test Android app** to finish.
-10. If it succeeds, open the run and download the APK artifact.
-
-For later updates, upload the updated project folder to the same repository and branch. Use a commit message such as `Update Bible Verse Poster Studio`. Do not create a second repository for every update.
-
-## Notes
-
-- The debug APK is signed with Android's automatically generated debug key. It is suitable for testing and sideloading, not for publishing an update to Google Play.
-- The release build signing configuration expects a private upload keystore and credentials supplied securely through CI environment variables. Never commit a keystore, passwords, API keys, or `.env` file.
-- The free stock-photo providers are intentionally disabled until valid provider credentials or a backend proxy are configured. Built-in/offline backgrounds remain available.
+1. Open Android Studio
+2. Select **Open** and choose the directory containing this project
+3. Allow Android Studio to fix any incompatibilities as it imports the project.
+4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
+5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
+6. Run the app on an emulator or physical device
+7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.

@@ -73,29 +73,65 @@ import com.catholicstudio.bibleverseposter.domain.stock.UnsplashCompliancePolicy
 import com.example.R
 
 /**
- * Creates a low-memory, disk-cache-free Coil [ImageLoader] compliant with provider policies
- * (no permanent disk persistence of remote stock image bytes, bounded memory cache for 4GB RAM).
+ * Returns a process-shared, low-memory, disk-cache-free Coil [ImageLoader] compliant with provider
+ * policies (zero permanent disk persistence of remote stock image bytes, bounded memory cache for
+ * 4GB RAM devices, disabled HTTP redirects, and strict HTTPS/public-host URL enforcement).
  */
 @Composable
 fun rememberEphemeralStockImageLoader(): ImageLoader {
     val context = LocalContext.current.applicationContext
     return remember(context) {
-        buildEphemeralStockImageLoader(context)
+        StockEphemeralImageLoaderHolder.getOrCreate(context)
     }
 }
 
-private fun buildEphemeralStockImageLoader(context: Context): ImageLoader {
-    return ImageLoader.Builder(context)
-        .memoryCachePolicy(CachePolicy.ENABLED)
-        .diskCachePolicy(CachePolicy.DISABLED)
-        .memoryCache {
-            MemoryCache.Builder(context)
-                .maxSizePercent(0.10)
-                .build()
+object StockEphemeralImageLoaderHolder {
+    @Volatile
+    private var instance: ImageLoader? = null
+
+    fun getOrCreate(context: Context): ImageLoader {
+        instance?.let { return it }
+        return synchronized(this) {
+            instance ?: buildEphemeralStockImageLoader(context.applicationContext).also {
+                instance = it
+            }
         }
-        .allowRgb565(true)
-        .crossfade(true)
-        .build()
+    }
+
+    internal fun buildHardenedStockPreviewOkHttpClient(): okhttp3.OkHttpClient {
+        return okhttp3.OkHttpClient.Builder()
+            .connectTimeout(15_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .readTimeout(25_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .writeTimeout(15_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .callTimeout(30_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val rawUrl = req.url.toString()
+                if (!StockUrlValidator.isValidHttpsUrl(rawUrl)) {
+                    throw java.io.IOException("Blocked disallowed or non-HTTPS stock preview URL.")
+                }
+                chain.proceed(req)
+            }
+            .build()
+    }
+
+    private fun buildEphemeralStockImageLoader(context: Context): ImageLoader {
+        return ImageLoader.Builder(context)
+            .okHttpClient { buildHardenedStockPreviewOkHttpClient() }
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.DISABLED)
+            .diskCache(null)
+            .memoryCache {
+                MemoryCache.Builder(context)
+                    .maxSizePercent(0.10)
+                    .build()
+            }
+            .allowRgb565(true)
+            .crossfade(true)
+            .build()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -345,6 +381,38 @@ fun StockImagePreviewSheet(
                 )
             }
 
+            val canContinueToEditor = policy.capabilities.allowsImageByteFetch ||
+                policy.capabilities.requiresHotlinkingForRemoteDisplay
+
+            if (!canContinueToEditor) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("stock_preview_policy_restriction_notice"),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.stock_preview_policy_restriction_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
             if (image.provider == StockImageProvider.UNSPLASH) {
                 Surface(
                     modifier = Modifier
@@ -389,6 +457,7 @@ fun StockImagePreviewSheet(
 
             Button(
                 onClick = { onContinueToUseBackground(image) },
+                enabled = canContinueToEditor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
@@ -402,7 +471,13 @@ fun StockImagePreviewSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.stock_preview_handoff_cta),
+                    text = stringResource(
+                        if (canContinueToEditor) {
+                            R.string.stock_preview_handoff_cta
+                        } else {
+                            R.string.stock_preview_only_cta
+                        }
+                    ),
                     fontWeight = FontWeight.SemiBold
                 )
             }

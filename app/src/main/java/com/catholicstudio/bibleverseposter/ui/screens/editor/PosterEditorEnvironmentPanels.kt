@@ -28,6 +28,7 @@ import com.catholicstudio.bibleverseposter.domain.model.BackgroundAdjustmentsCon
 import com.catholicstudio.bibleverseposter.domain.model.DecorativeElementsConfig
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
 import com.example.R
 import kotlin.math.roundToInt
 
@@ -121,7 +122,8 @@ fun BackgroundAdjustmentPanel(
     onChangeBackgroundClick: () -> Unit,
     onAdjustmentsChanged: (Boolean, (BackgroundAdjustmentsConfig) -> BackgroundAdjustmentsConfig) -> Unit,
     onSliderGestureEnded: () -> Unit,
-    onResetBackgroundAdjustments: () -> Unit
+    onResetBackgroundAdjustments: () -> Unit,
+    onToggleStockCreditVisibility: (Boolean) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
@@ -158,6 +160,58 @@ fun BackgroundAdjustmentPanel(
                         .testTag("editor_change_background_button")
                 ) {
                     Text(stringResource(R.string.editor_bg_change_button))
+                }
+            }
+        }
+
+        if (selectedBackground is PosterBackgroundItem.Stock) {
+            val metadata = selectedBackground.metadata
+            val capabilities = StockProviderCompliancePolicy.forProvider(metadata.provider).capabilities
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_stock_attribution_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_stock_attribution_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Text(
+                        text = metadata.attributionText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${metadata.provider.displayName} • ${metadata.licenseName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (capabilities.allowsUserToHideExportCredit && !capabilities.requiresVisibleExportCredit) {
+                        EditorSwitchRow(
+                            label = stringResource(R.string.editor_stock_credit_toggle_label),
+                            checked = metadata.shouldRenderVisibleCredit,
+                            onCheckedChange = onToggleStockCreditVisibility,
+                            testTag = "editor_stock_credit_toggle"
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(
+                                R.string.editor_stock_credit_required_note,
+                                metadata.provider.displayName
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("editor_stock_credit_required_note")
+                        )
+                    }
                 }
             }
         }

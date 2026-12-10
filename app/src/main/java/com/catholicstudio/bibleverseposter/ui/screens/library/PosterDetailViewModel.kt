@@ -9,8 +9,14 @@ import com.catholicstudio.bibleverseposter.data.local.export.PosterShareHelper
 import com.catholicstudio.bibleverseposter.data.local.export.PosterStorageManager
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.SavedPoster
+import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PosterRepository
+import com.catholicstudio.bibleverseposter.domain.repository.resolvePosterBackground
+import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.StockDownloadTrackingResult
+import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingService
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
 import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
 import com.catholicstudio.bibleverseposter.ui.components.ExportSheetState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +37,7 @@ data class PosterDetailUiState(
     val renameError: String? = null,
     val showDeleteDialog: Boolean = false,
     val feedbackMessage: String? = null,
+    val stockReloadTrigger: Int = 0,
     val exportSheetState: ExportSheetState = ExportSheetState()
 )
 
@@ -39,7 +46,8 @@ class PosterDetailViewModel(
     private val posterRepository: PosterRepository,
     private val backgroundRepository: BackgroundRepository,
     private val storageManager: PosterStorageManager? = null,
-    private val shareHelper: PosterShareHelper? = null
+    private val shareHelper: PosterShareHelper? = null,
+    private val stockImageProcessingService: StockImageProcessingService? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PosterDetailUiState())
@@ -65,7 +73,12 @@ class PosterDetailViewModel(
                         )
                     }
                 } else {
-                    val resolvedBg = backgroundRepository.findBackgroundById(poster.backgroundId)
+                    val resolvedBg = resolvePosterBackground(
+                        backgroundRepository = backgroundRepository,
+                        backgroundId = poster.backgroundId,
+                        backgroundType = poster.backgroundType,
+                        editorState = poster.editorState
+                    )
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -73,6 +86,23 @@ class PosterDetailViewModel(
                             poster = poster,
                             backgroundItem = resolvedBg
                         )
+                    }
+                    if (resolvedBg is PosterBackgroundItem.Stock) {
+                        val capabilities = StockProviderCompliancePolicy
+                            .forProvider(resolvedBg.metadata.provider)
+                            .capabilities
+                        if (capabilities.allowsImageByteFetch && capabilities.allowsTemporaryProcessing) {
+                            stockImageProcessingService?.resolveForRendering(
+                                metadata = resolvedBg.metadata,
+                                maxEdgePx = 1080,
+                                allowNetworkFetch = true
+                            )?.onSuccess { bmp ->
+                                bmp.recycle()
+                                _uiState.update { it.copy(stockReloadTrigger = it.stockReloadTrigger + 1) }
+                            }
+                        } else if (capabilities.requiresHotlinkingForRemoteDisplay) {
+                            _uiState.update { it.copy(stockReloadTrigger = it.stockReloadTrigger + 1) }
+                        }
                     }
                 }
             }
@@ -193,14 +223,17 @@ class PosterDetailViewModel(
     // --- Export & Share ---
 
     fun onOpenExportSheet() {
-        val poster = _uiState.value.poster ?: return
+        val state = _uiState.value
+        val poster = state.poster ?: return
         val dimensions = SavedPoster.resolveExportDimensions(poster.editorState)
+        val attributionText = resolveExportAttributionText(state.backgroundItem)
         _uiState.update {
             it.copy(
                 exportSheetState = ExportSheetState(
                     isVisible = true,
                     dimensions = dimensions,
-                    defaultFileName = PosterStorageManager.sanitizePngFileName(poster.title)
+                    defaultFileName = PosterStorageManager.sanitizePngFileName(poster.title),
+                    attributionText = attributionText
                 )
             )
         }
@@ -238,6 +271,9 @@ class PosterDetailViewModel(
                 )
             }
             runCatching {
+                verifyStockComplianceBeforeAction(state.backgroundItem)?.let { reason ->
+                    throw IllegalStateException(reason)
+                }
                 val managedFile = storage.renderManagedPng(
                     draft = poster.toEditableDraft(),
                     backgroundItem = state.backgroundItem,
@@ -307,6 +343,9 @@ class PosterDetailViewModel(
                 )
             }
             runCatching {
+                verifyStockComplianceBeforeAction(state.backgroundItem)?.let { reason ->
+                    throw IllegalStateException(reason)
+                }
                 val managedFile = pendingDocumentFile?.takeIf { it.exists() }
                     ?: storage.renderManagedPng(
                         draft = poster.toEditableDraft(),
@@ -364,6 +403,9 @@ class PosterDetailViewModel(
                 )
             }
             runCatching {
+                verifyStockComplianceBeforeAction(state.backgroundItem)?.let { reason ->
+                    throw IllegalStateException(reason)
+                }
                 val existingFile = poster.exportedImagePath
                     ?.let { File(it) }
                     ?.takeIf {
@@ -380,7 +422,8 @@ class PosterDetailViewModel(
                     file = shareFile,
                     title = poster.title,
                     reference = poster.reference,
-                    chooserTitle = "Share Bible Verse Poster"
+                    chooserTitle = "Share Bible Verse Poster",
+                    attributionText = resolveExportAttributionText(state.backgroundItem)
                 ) ?: throw IllegalStateException("Exported PNG file is missing or unreadable.")
             }.onSuccess { intent ->
                 _uiState.update {
@@ -422,12 +465,60 @@ class PosterDetailViewModel(
         }
     }
 
+    private suspend fun verifyStockComplianceBeforeAction(
+        backgroundItem: PosterBackgroundItem?
+    ): String? {
+        val stockItem = backgroundItem as? PosterBackgroundItem.Stock ?: return null
+        val metadata = stockItem.metadata
+        val capabilities = StockProviderCompliancePolicy.forProvider(metadata.provider).capabilities
+        if (!capabilities.allowsExportEmbedding) {
+            return "${metadata.provider.displayName} terms do not allow exporting this image into a static PNG file."
+        }
+        if (metadata.provider == StockImageProvider.PEXELS) {
+            val poster = _uiState.value.poster
+            if (poster != null) {
+                PexelsCompliancePolicy.validateMeaningfulComposition(
+                    draft = poster.toEditableDraft(),
+                    editorState = poster.editorState
+                ).onFailure { return it.message }
+            }
+        }
+        if (!capabilities.requiresDownloadTracking && !metadata.requiresDownloadTracking) {
+            return null
+        }
+        if (metadata.isDownloadTracked) {
+            return null
+        }
+        val processor = stockImageProcessingService
+            ?: return "${metadata.provider.displayName} download tracking must occur during confirmed image insertion, not during save or export."
+        return when (val tracking = processor.ensureTrackingForExportOrSave(metadata)) {
+            is StockDownloadTrackingResult.Tracked,
+            is StockDownloadTrackingResult.NotRequired -> null
+            is StockDownloadTrackingResult.NotConfigured -> tracking.reason
+            is StockDownloadTrackingResult.Disabled -> tracking.reason
+            is StockDownloadTrackingResult.ValidationError -> tracking.reason
+            is StockDownloadTrackingResult.Failed -> tracking.safeMessage
+        }
+    }
+
+    private fun resolveExportAttributionText(backgroundItem: PosterBackgroundItem?): String? {
+        val stockItem = backgroundItem as? PosterBackgroundItem.Stock ?: return null
+        val metadata = stockItem.metadata
+        val capabilities = StockProviderCompliancePolicy.forProvider(metadata.provider).capabilities
+        return if (capabilities.requiresAttribution || metadata.shouldRenderVisibleCredit) {
+            metadata.attributionText
+        } else {
+            null
+        }
+    }
+
     class Factory(
         private val posterId: Long,
         private val posterRepository: PosterRepository,
         private val backgroundRepository: BackgroundRepository,
         private val storageManager: PosterStorageManager? = null,
-        private val shareHelper: PosterShareHelper? = null
+        private val shareHelper: PosterShareHelper? = null,
+        private val stockImageProcessingService: StockImageProcessingService? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -436,7 +527,8 @@ class PosterDetailViewModel(
                 posterRepository = posterRepository,
                 backgroundRepository = backgroundRepository,
                 storageManager = storageManager,
-                shareHelper = shareHelper
+                shareHelper = shareHelper,
+                stockImageProcessingService = stockImageProcessingService
             ) as T
         }
     }

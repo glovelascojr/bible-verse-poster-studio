@@ -164,7 +164,10 @@ class PexelsProvider(
         }
     }
 
-    override suspend fun trackDownloadIfRequired(image: StockImage): StockDownloadTrackingResult {
+    override suspend fun trackDownloadIfRequired(
+        image: StockImage,
+        qualifyingActionId: String?
+    ): StockDownloadTrackingResult {
         if (image.provider != provider) {
             return StockDownloadTrackingResult.ValidationError(
                 provider = provider,

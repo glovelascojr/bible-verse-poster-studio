@@ -106,7 +106,10 @@ class SavedPostersFlowRobolectricTest {
         composeTestRule.onNodeWithTag("detail_rename_input").performTextClearance()
         composeTestRule.onNodeWithTag("detail_rename_input").performTextInput("Psalm 23 Gold")
         composeTestRule.onNodeWithTag("detail_rename_confirm").performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("Psalm 23 Gold"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("Psalm 23 Gold").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("detail_duplicate_button").performScrollTo().performClick()

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -49,6 +50,11 @@ class PosterEditorRobolectricTest {
 
         // Verify Editor Screen and Canvas are displayed, and Undo starts disabled
         composeTestRule.onNodeWithTag("poster_editor_screen").assertIsDisplayed()
+        composeTestRule.waitUntil(timeoutMillis = 5000L) {
+            composeTestRule.onAllNodesWithTag("poster_canvas_surface")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         composeTestRule.onNodeWithTag("poster_canvas_surface").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_undo_button").assertIsNotEnabled()
 

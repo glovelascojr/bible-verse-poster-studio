@@ -174,7 +174,8 @@ fun PosterStagePreviewScreen(
                                         .testTag("stage_preview_background_surface")
                                 )
                                 val scrimColor = when {
-                                    selectedBg is PosterBackgroundItem.Imported -> Color.Black.copy(alpha = 0.46f)
+                                    selectedBg is PosterBackgroundItem.Imported ||
+                                        selectedBg is PosterBackgroundItem.Stock -> Color.Black.copy(alpha = 0.46f)
                                     useDarkInk -> Color(0xFFFFFBF2).copy(alpha = 0.46f)
                                     else -> Color.Black.copy(alpha = 0.24f)
                                 }

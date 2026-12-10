@@ -199,10 +199,14 @@ class UnsplashProvider(
 
     /**
      * Triggers Unsplash's required download tracking endpoint (`links.download_location`) ONLY when
-     * the user explicitly selects or exports a photo. Deduplicates repeated invocations caused by
-     * Compose recomposition or accidental double-taps, and never caches failed tracking attempts.
+     * the user confirms inserting/using a photo as a poster background. Deduplicates repeated
+     * invocations caused by Compose recomposition or accidental double-taps, and never caches failed
+     * tracking attempts so failed insertions can be retried safely.
      */
-    override suspend fun trackDownloadIfRequired(image: StockImage): StockDownloadTrackingResult {
+    override suspend fun trackDownloadIfRequired(
+        image: StockImage,
+        qualifyingActionId: String?
+    ): StockDownloadTrackingResult {
         if (image.provider != provider) {
             return StockDownloadTrackingResult.ValidationError(
                 provider = provider,
@@ -238,7 +242,10 @@ class UnsplashProvider(
             StockProviderStatus.Available -> Unit
         }
 
-        val dedupKey = "${image.stableId}|$trackingEndpoint"
+        val actionSuffix = qualifyingActionId?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { "|action:$it" }
+            .orEmpty()
+        val dedupKey = "${image.stableId}|$trackingEndpoint$actionSuffix"
         return trackingMutex.withLock {
             val nowMs = clockMs()
             val lastTracked = recentTrackedAtMs[dedupKey]

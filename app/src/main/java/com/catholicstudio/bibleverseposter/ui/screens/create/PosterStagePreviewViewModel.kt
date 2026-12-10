@@ -7,6 +7,7 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
+import com.catholicstudio.bibleverseposter.domain.repository.resolvePosterBackground
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,9 +34,16 @@ class PosterStagePreviewViewModel(
         viewModelScope.launch {
             draftRepository.getDraftById(draftId)
                 .onSuccess { loaded ->
-                    val resolvedBg = backgroundRepository.findBackgroundById(
-                        loaded?.selectedBackgroundId
-                    )
+                    val resolvedBg = if (loaded != null) {
+                        resolvePosterBackground(
+                            backgroundRepository = backgroundRepository,
+                            backgroundId = loaded.selectedBackgroundId,
+                            backgroundType = loaded.selectedBackgroundType,
+                            editorState = loaded.editorState
+                        )
+                    } else {
+                        null
+                    }
                     _uiState.value = PosterStagePreviewUiState(
                         isLoading = false,
                         draft = loaded,
@@ -62,8 +70,11 @@ class PosterStagePreviewViewModel(
                 .collect { activeDraft ->
                     val current = _uiState.value
                     if (activeDraft != null && activeDraft.id == draftId) {
-                        val resolvedBg = backgroundRepository.findBackgroundById(
-                            activeDraft.selectedBackgroundId
+                        val resolvedBg = resolvePosterBackground(
+                            backgroundRepository = backgroundRepository,
+                            backgroundId = activeDraft.selectedBackgroundId,
+                            backgroundType = activeDraft.selectedBackgroundType,
+                            editorState = activeDraft.editorState
                         )
                         _uiState.value = current.copy(
                             isLoading = false,

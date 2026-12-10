@@ -157,7 +157,9 @@ fun BibleVersePosterNavHost(
                     backgroundRepository = appContainer.backgroundRepository,
                     preferencesRepository = appContainer.preferencesRepository,
                     storageManager = appContainer.posterStorageManager,
-                    shareHelper = appContainer.posterShareHelper
+                    shareHelper = appContainer.posterShareHelper,
+                    stockImageProcessingService = appContainer.stockImageProcessingService,
+                    autoDesignLayoutEngine = appContainer.autoDesignLayoutEngine
                 )
             )
             val uiState by editorViewModel.uiState.collectAsStateWithLifecycle()
@@ -220,7 +222,21 @@ fun BibleVersePosterNavHost(
                 onCustomAspectRatioChanged = editorViewModel::onCustomAspectRatioChanged,
                 onResetBlockStyle = editorViewModel::resetCurrentBlockStyle,
                 onResetBlockPosition = editorViewModel::resetCurrentBlockPosition,
-                onResetBackgroundAdjustments = editorViewModel::resetBackgroundAdjustments
+                onResetBackgroundAdjustments = editorViewModel::resetBackgroundAdjustments,
+                onToggleStockCreditVisibility = editorViewModel::onToggleStockCreditVisibility,
+                onRetryLoadStockBackground = editorViewModel::onRetryLoadStockBackground,
+                onOpenAutoDesignPreviews = editorViewModel::openAutoDesignPreviews,
+                onSelectAutoDesignPreview = editorViewModel::selectAutoDesignPreview,
+                onRetryAutoDesignPreviews = editorViewModel::retryAutoDesignPreviews,
+                onDismissAutoDesignPreviews = editorViewModel::dismissAutoDesignPreviews,
+                onRequestApplyAutoDesign = { isRenderSafe ->
+                    editorViewModel.requestApplySelectedAutoDesign(isRenderSafe)
+                },
+                onDismissApplyAutoDesignConfirm = editorViewModel::dismissApplyAutoDesignConfirmation,
+                onConfirmApplyAutoDesign = { isRenderSafe ->
+                    editorViewModel.confirmApplySelectedAutoDesign(isRenderSafe)
+                },
+                onDismissAppliedAutoDesignBanner = editorViewModel::onDismissAppliedAutoDesignBanner
             )
         }
 
@@ -238,7 +254,9 @@ fun BibleVersePosterNavHost(
                     backgroundRepository = appContainer.backgroundRepository,
                     preferencesRepository = appContainer.preferencesRepository,
                     storageManager = appContainer.posterStorageManager,
-                    shareHelper = appContainer.posterShareHelper
+                    shareHelper = appContainer.posterShareHelper,
+                    stockImageProcessingService = appContainer.stockImageProcessingService,
+                    autoDesignLayoutEngine = appContainer.autoDesignLayoutEngine
                 )
             )
             val uiState by editorViewModel.uiState.collectAsStateWithLifecycle()
@@ -303,7 +321,21 @@ fun BibleVersePosterNavHost(
                 onCustomAspectRatioChanged = editorViewModel::onCustomAspectRatioChanged,
                 onResetBlockStyle = editorViewModel::resetCurrentBlockStyle,
                 onResetBlockPosition = editorViewModel::resetCurrentBlockPosition,
-                onResetBackgroundAdjustments = editorViewModel::resetBackgroundAdjustments
+                onResetBackgroundAdjustments = editorViewModel::resetBackgroundAdjustments,
+                onToggleStockCreditVisibility = editorViewModel::onToggleStockCreditVisibility,
+                onRetryLoadStockBackground = editorViewModel::onRetryLoadStockBackground,
+                onOpenAutoDesignPreviews = editorViewModel::openAutoDesignPreviews,
+                onSelectAutoDesignPreview = editorViewModel::selectAutoDesignPreview,
+                onRetryAutoDesignPreviews = editorViewModel::retryAutoDesignPreviews,
+                onDismissAutoDesignPreviews = editorViewModel::dismissAutoDesignPreviews,
+                onRequestApplyAutoDesign = { isRenderSafe ->
+                    editorViewModel.requestApplySelectedAutoDesign(isRenderSafe)
+                },
+                onDismissApplyAutoDesignConfirm = editorViewModel::dismissApplyAutoDesignConfirmation,
+                onConfirmApplyAutoDesign = { isRenderSafe ->
+                    editorViewModel.confirmApplySelectedAutoDesign(isRenderSafe)
+                },
+                onDismissAppliedAutoDesignBanner = editorViewModel::onDismissAppliedAutoDesignBanner
             )
         }
 
@@ -312,13 +344,23 @@ fun BibleVersePosterNavHost(
                 factory = BackgroundThemesViewModel.Factory(
                     backgroundRepository = appContainer.backgroundRepository,
                     draftRepository = appContainer.draftRepository,
-                    preferencesRepository = appContainer.preferencesRepository
+                    preferencesRepository = appContainer.preferencesRepository,
+                    stockImageProcessingService = appContainer.stockImageProcessingService
                 )
             )
             val uiState by themesViewModel.uiState.collectAsStateWithLifecycle()
             val pendingHandoff by appContainer.stockSelectionHandoffStore
                 .pendingSelection
                 .collectAsStateWithLifecycle()
+
+            LaunchedEffect(themesViewModel) {
+                themesViewModel.openEditorForDraftEvents.collect { targetDraftId ->
+                    navController.navigate("$ROUTE_POSTER_EDITOR_PREFIX/draft/${Uri.encode(targetDraftId)}") {
+                        launchSingleTop = true
+                    }
+                }
+            }
+
             BackgroundThemesScreen(
                 uiState = uiState,
                 onFilterSelected = themesViewModel::onFilterSelected,
@@ -337,7 +379,18 @@ fun BibleVersePosterNavHost(
                 onDismissFeedback = themesViewModel::onDismissFeedback,
                 onOpenStockBrowser = { navController.navigate(ROUTE_STOCK_BROWSER) },
                 pendingStockHandoff = pendingHandoff,
-                onDismissStockHandoff = appContainer.stockSelectionHandoffStore::clearPendingSelection
+                onDismissStockHandoff = appContainer.stockSelectionHandoffStore::clearPendingSelection,
+                onProcessStockHandoff = themesViewModel::onProcessStockHandoff,
+                onRetryStockHandoff = {
+                    themesViewModel.onRetryStockHandoff(
+                        appContainer.stockSelectionHandoffStore::clearPendingSelection
+                    )
+                },
+                onCancelStockHandoff = {
+                    themesViewModel.onCancelStockHandoff(
+                        appContainer.stockSelectionHandoffStore::clearPendingSelection
+                    )
+                }
             )
         }
 
@@ -386,7 +439,8 @@ fun BibleVersePosterNavHost(
                     draftRepository = appContainer.draftRepository,
                     preferencesRepository = appContainer.preferencesRepository,
                     savedPosterId = posterId,
-                    posterRepository = appContainer.posterRepository
+                    posterRepository = appContainer.posterRepository,
+                    stockImageProcessingService = appContainer.stockImageProcessingService
                 )
             )
             val uiState by themesViewModel.uiState.collectAsStateWithLifecycle()
@@ -418,7 +472,18 @@ fun BibleVersePosterNavHost(
                 onDismissFeedback = themesViewModel::onDismissFeedback,
                 onOpenStockBrowser = { navController.navigate(ROUTE_STOCK_BROWSER) },
                 pendingStockHandoff = pendingHandoff,
-                onDismissStockHandoff = appContainer.stockSelectionHandoffStore::clearPendingSelection
+                onDismissStockHandoff = appContainer.stockSelectionHandoffStore::clearPendingSelection,
+                onProcessStockHandoff = themesViewModel::onProcessStockHandoff,
+                onRetryStockHandoff = {
+                    themesViewModel.onRetryStockHandoff(
+                        appContainer.stockSelectionHandoffStore::clearPendingSelection
+                    )
+                },
+                onCancelStockHandoff = {
+                    themesViewModel.onCancelStockHandoff(
+                        appContainer.stockSelectionHandoffStore::clearPendingSelection
+                    )
+                }
             )
         }
 
@@ -463,7 +528,8 @@ fun BibleVersePosterNavHost(
                     posterRepository = appContainer.posterRepository,
                     backgroundRepository = appContainer.backgroundRepository,
                     storageManager = appContainer.posterStorageManager,
-                    shareHelper = appContainer.posterShareHelper
+                    shareHelper = appContainer.posterShareHelper,
+                    stockImageProcessingService = appContainer.stockImageProcessingService
                 )
             )
             val uiState by detailViewModel.uiState.collectAsStateWithLifecycle()

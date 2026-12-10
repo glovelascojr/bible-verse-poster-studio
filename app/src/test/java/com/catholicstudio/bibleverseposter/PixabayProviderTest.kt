@@ -195,9 +195,13 @@ class PixabayProviderTest {
         val prep = provider.prepareDownload(
             StockImageDownloadRequest(image, StockDownloadVariant.POSTER_OPTIMIZED)
         )
-        assertTrue(prep is StockDownloadPreparationResult.Ready)
-        assertFalse((prep as StockDownloadPreparationResult.Ready).requiresDownloadTracking)
-        assertEquals("Image by Maria from Pixabay", prep.attributionText)
+        assertTrue(prep is StockDownloadPreparationResult.ComplianceRejected)
+        assertTrue(
+            (prep as StockDownloadPreparationResult.ComplianceRejected).reason.contains(
+                "search preview",
+                ignoreCase = true
+            )
+        )
         assertTrue(provider.trackDownloadIfRequired(image) is StockDownloadTrackingResult.NotRequired)
 
         // 24-hour cache check: second identical call within 24h hits cache (no second HTTP call)

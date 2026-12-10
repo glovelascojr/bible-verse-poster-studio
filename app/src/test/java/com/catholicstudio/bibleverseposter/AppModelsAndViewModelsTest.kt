@@ -12,6 +12,7 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraftSummary
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.SavedPoster
+import com.catholicstudio.bibleverseposter.domain.model.StockPosterBackgroundMetadata
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundUsageCheck
 import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
@@ -298,6 +299,22 @@ class AppModelsAndViewModelsTest {
             val updated = base.copy(
                 selectedBackgroundId = backgroundId,
                 selectedBackgroundType = sourceType
+            )
+            savedDrafts[updated.id] = updated
+            activeId = updated.id
+            activeFlow.value = updated
+            return Result.success(updated)
+        }
+
+        override suspend fun applyStockBackground(
+            metadata: StockPosterBackgroundMetadata,
+            defaultLanguage: String
+        ): Result<PosterDraft> {
+            val base = activeId?.let { savedDrafts[it] } ?: PosterDraft(language = defaultLanguage)
+            val updated = base.copy(
+                selectedBackgroundId = metadata.stableId,
+                selectedBackgroundType = BackgroundSourceType.STOCK,
+                editorState = base.editorState.copy(stockBackground = metadata)
             )
             savedDrafts[updated.id] = updated
             activeId = updated.id

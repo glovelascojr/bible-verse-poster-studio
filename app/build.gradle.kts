@@ -10,8 +10,7 @@ plugins {
 
 android {
   namespace = "com.example"
-  // Use the stable Android 16 SDK platform available on GitHub Actions.
-  compileSdk = 36
+  compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
     applicationId = "com.catholicstudio.bibleverseposter"
@@ -33,6 +32,12 @@ android {
       keyAlias = "upload"
       keyPassword = System.getenv("KEY_PASSWORD")
     }
+    create("debugConfig") {
+      storeFile = file("${rootDir}/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
   }
 
   buildTypes {
@@ -44,8 +49,11 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
-    // Let Android Gradle Plugin use its automatically generated debug keystore.
-    // This avoids requiring a private debug.keystore file in the GitHub repository.
+    debug {
+      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
+      // AI Studio.
+      signingConfig = signingConfigs.getByName("debugConfig")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

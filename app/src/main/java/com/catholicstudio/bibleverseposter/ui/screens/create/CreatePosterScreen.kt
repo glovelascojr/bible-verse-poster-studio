@@ -543,6 +543,7 @@ private fun SelectedBackgroundSummaryCard(
                     text = when (selectedBackground?.sourceType) {
                         BackgroundSourceType.BUILT_IN -> stringResource(R.string.create_bg_source_builtin)
                         BackgroundSourceType.IMPORTED -> stringResource(R.string.create_bg_source_imported)
+                        BackgroundSourceType.STOCK -> stringResource(R.string.create_bg_source_stock)
                         null -> stringResource(R.string.create_bg_none_subtitle)
                     },
                     style = MaterialTheme.typography.bodySmall,

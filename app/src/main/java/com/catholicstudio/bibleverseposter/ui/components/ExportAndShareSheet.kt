@@ -57,7 +57,8 @@ data class ExportSheetState(
     val errorMessage: String? = null,
     val exportedContentUri: Uri? = null,
     val pendingDocumentPickerName: String? = null,
-    val pendingShareIntent: Intent? = null
+    val pendingShareIntent: Intent? = null,
+    val attributionText: String? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -155,6 +156,26 @@ fun ExportAndShareSheet(
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
+            }
+
+            if (!state.attributionText.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("export_stock_attribution_banner")
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.export_stock_attribution_label,
+                            state.attributionText
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
             }
 
             if (state.isExporting || state.isSharing) {

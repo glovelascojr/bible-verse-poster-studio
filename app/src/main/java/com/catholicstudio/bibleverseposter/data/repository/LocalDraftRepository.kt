@@ -6,6 +6,7 @@ import com.catholicstudio.bibleverseposter.data.local.db.PosterEditorStateCodec
 import com.catholicstudio.bibleverseposter.domain.model.BackgroundSourceType
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
+import com.catholicstudio.bibleverseposter.domain.model.StockPosterBackgroundMetadata
 import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -60,9 +61,15 @@ class LocalDraftRepository(
                 val now = System.currentTimeMillis()
                 val existing = posterDraftDao.getActiveDraft()?.toDomain()
                 val updated = if (existing != null) {
+                    val sanitizedEditorState = if (sourceType != BackgroundSourceType.STOCK) {
+                        existing.editorState.copy(stockBackground = null)
+                    } else {
+                        existing.editorState
+                    }
                     existing.copy(
                         selectedBackgroundId = backgroundId,
                         selectedBackgroundType = sourceType,
+                        editorState = sanitizedEditorState,
                         updatedAtEpochMs = maxOf(now, existing.updatedAtEpochMs)
                     )
                 } else {
@@ -70,6 +77,37 @@ class LocalDraftRepository(
                         language = defaultLanguage,
                         selectedBackgroundId = backgroundId,
                         selectedBackgroundType = sourceType,
+                        createdAtEpochMs = now,
+                        updatedAtEpochMs = now
+                    )
+                }
+                posterDraftDao.upsertDraft(updated.toEntity(isActive = true))
+                updated
+            }
+        }
+    }
+
+    override suspend fun applyStockBackground(
+        metadata: StockPosterBackgroundMetadata,
+        defaultLanguage: String
+    ): Result<PosterDraft> {
+        return writeMutex.withLock {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val existing = posterDraftDao.getActiveDraft()?.toDomain()
+                val updated = if (existing != null) {
+                    existing.copy(
+                        selectedBackgroundId = metadata.stableId,
+                        selectedBackgroundType = BackgroundSourceType.STOCK,
+                        editorState = existing.editorState.copy(stockBackground = metadata),
+                        updatedAtEpochMs = maxOf(now, existing.updatedAtEpochMs)
+                    )
+                } else {
+                    PosterDraft(
+                        language = defaultLanguage,
+                        selectedBackgroundId = metadata.stableId,
+                        selectedBackgroundType = BackgroundSourceType.STOCK,
+                        editorState = PosterEditorState(stockBackground = metadata),
                         createdAtEpochMs = now,
                         updatedAtEpochMs = now
                     )

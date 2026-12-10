@@ -1,8 +1,12 @@
 package com.catholicstudio.bibleverseposter.domain.model
 
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
+
 enum class BackgroundSourceType {
     BUILT_IN,
-    IMPORTED;
+    IMPORTED,
+    STOCK;
 
     companion object {
         fun fromStoredValue(value: String?): BackgroundSourceType? {
@@ -77,6 +81,79 @@ data class ImportedBackground(
     val licenseInfo: String = "User-supplied local image"
 )
 
+/**
+ * Compliance-safe stock background metadata stored inside PosterEditorState JSON.
+ * Stores validated remote HTTPS URLs, license metadata, and creator attribution only—
+ * never raw image bytes or raw filesystem paths.
+ */
+data class StockPosterBackgroundMetadata(
+    val stableId: String,
+    val provider: StockImageProvider,
+    val providerImageId: String,
+    val title: String?,
+    val previewUrl: String,
+    val regularUrl: String?,
+    val downloadUrl: String?,
+    val sourcePageUrl: String?,
+    val widthPx: Int,
+    val heightPx: Int,
+    val photographerName: String?,
+    val photographerProfileUrl: String?,
+    val attributionText: String,
+    val licenseName: String,
+    val licenseUrl: String?,
+    val downloadTrackingEndpoint: String?,
+    val requiresDownloadTracking: Boolean,
+    val requiresVisibleExportCredit: Boolean,
+    val showCreditOnPoster: Boolean = requiresVisibleExportCredit,
+    val trackedActionId: String? = null
+) {
+    val shouldRenderVisibleCredit: Boolean
+        get() = requiresVisibleExportCredit || showCreditOnPoster
+
+    val isDownloadTracked: Boolean
+        get() = !trackedActionId.isNullOrBlank()
+
+    fun resolveBestImageUrl(): String? {
+        return StockUrlValidator.sanitizeHttpsUrlOrNull(regularUrl)
+            ?: StockUrlValidator.sanitizeHttpsUrlOrNull(downloadUrl)
+            ?: StockUrlValidator.sanitizeHttpsUrlOrNull(previewUrl)
+    }
+
+    fun toStockImage(): StockImage {
+        val policy = StockProviderCompliancePolicy.forProvider(provider)
+        val defaultLicense = policy.defaultLicenseInfo()
+        val attribution = StockImageAttribution(
+            photographerName = photographerName,
+            photographerProfileUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(photographerProfileUrl),
+            sourceName = provider.displayName,
+            sourcePageUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(sourcePageUrl),
+            requiredCreditText = attributionText
+        )
+        return StockImage(
+            stableId = stableId,
+            providerImageId = providerImageId,
+            provider = provider,
+            title = title,
+            previewUrl = previewUrl,
+            regularUrl = regularUrl,
+            downloadUrl = downloadUrl,
+            sourcePageUrl = sourcePageUrl,
+            widthPx = widthPx.coerceAtLeast(1),
+            heightPx = heightPx.coerceAtLeast(1),
+            dominantColorHex = null,
+            tags = emptyList(),
+            attribution = attribution,
+            licenseInfo = defaultLicense.copy(
+                licenseName = licenseName.ifBlank { defaultLicense.licenseName },
+                licenseUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(licenseUrl) ?: defaultLicense.licenseUrl,
+                requiresDownloadTracking = requiresDownloadTracking
+            ),
+            downloadTrackingToken = StockUrlValidator.sanitizeHttpsUrlOrNull(downloadTrackingEndpoint)
+        )
+    }
+}
+
 sealed interface PosterBackgroundItem {
     val id: String
     val displayName: String
@@ -102,5 +179,17 @@ sealed interface PosterBackgroundItem {
         override val sourceType: BackgroundSourceType get() = BackgroundSourceType.IMPORTED
         override val attribution: String get() = imported.attribution
         override val licenseInfo: String get() = imported.licenseInfo
+    }
+
+    data class Stock(
+        val metadata: StockPosterBackgroundMetadata
+    ) : PosterBackgroundItem {
+        override val id: String get() = metadata.stableId
+        override val displayName: String
+            get() = metadata.title?.takeIf { it.isNotBlank() }
+                ?: "${metadata.provider.displayName} • ${metadata.photographerName ?: metadata.providerImageId}"
+        override val sourceType: BackgroundSourceType get() = BackgroundSourceType.STOCK
+        override val attribution: String get() = metadata.attributionText
+        override val licenseInfo: String get() = metadata.licenseName
     }
 }

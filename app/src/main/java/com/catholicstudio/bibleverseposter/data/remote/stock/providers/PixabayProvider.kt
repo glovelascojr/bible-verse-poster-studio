@@ -130,27 +130,18 @@ class PixabayProvider(
             is StockProviderStatus.Unavailable ->
                 StockDownloadPreparationResult.Disabled(provider, status.reason)
             StockProviderStatus.Available -> {
-                val url = request.resolvedDownloadUrl
-                if (url == null || !StockUrlValidator.isAllowedHost(url, compliancePolicy.allowedHostSuffixes)) {
-                    StockDownloadPreparationResult.ComplianceRejected(
-                        provider = provider,
-                        reason = "Missing or non-Pixabay HTTPS download URL."
-                    )
-                } else {
-                    StockDownloadPreparationResult.Ready(
-                        provider = provider,
-                        downloadUrl = url,
-                        targetMaxEdgePx = request.targetMaxEdgePx,
-                        requiresDownloadTracking = false,
-                        downloadTrackingEndpoint = null,
-                        attributionText = compliancePolicy.formatAttribution(request.image.attribution)
-                    )
-                }
+                StockDownloadPreparationResult.ComplianceRejected(
+                    provider = provider,
+                    reason = "Pixabay API terms permit search preview display with 24-hour API response caching, but prohibit permanent hotlinking or client-side asset reuse without downloading images to your own server first."
+                )
             }
         }
     }
 
-    override suspend fun trackDownloadIfRequired(image: StockImage): StockDownloadTrackingResult {
+    override suspend fun trackDownloadIfRequired(
+        image: StockImage,
+        qualifyingActionId: String?
+    ): StockDownloadTrackingResult {
         if (image.provider != provider) {
             return StockDownloadTrackingResult.ValidationError(
                 provider = provider,

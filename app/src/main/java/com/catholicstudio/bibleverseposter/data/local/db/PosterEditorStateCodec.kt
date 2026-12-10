@@ -8,8 +8,12 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.PosterFontFamily
 import com.catholicstudio.bibleverseposter.domain.model.PosterLayoutPresetDefinitions
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextAlign
+import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
+import com.catholicstudio.bibleverseposter.domain.model.StockPosterBackgroundMetadata
 import com.catholicstudio.bibleverseposter.domain.model.TextBlockConfig
 import com.catholicstudio.bibleverseposter.domain.model.TextEffectsConfig
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
 import org.json.JSONObject
 
 object PosterEditorStateCodec {
@@ -27,6 +31,9 @@ object PosterEditorStateCodec {
         root.put("textEffects", encodeTextEffects(state.textEffects))
         root.put("decorativeElements", encodeDecorative(state.decorativeElements))
         root.put("backgroundAdjustments", encodeBackgroundAdjustments(state.backgroundAdjustments))
+        state.stockBackground?.let { stock ->
+            root.put("stockBackground", encodeStockBackground(stock))
+        }
         return root.toString()
     }
 
@@ -52,7 +59,8 @@ object PosterEditorStateCodec {
                 backgroundAdjustments = decodeBackgroundAdjustments(
                     root.optJSONObject("backgroundAdjustments"),
                     defaults.backgroundAdjustments
-                )
+                ),
+                stockBackground = decodeStockBackground(root.optJSONObject("stockBackground"))
             )
         }.getOrElse {
             PosterLayoutPresetDefinitions.createDefaultEditorState()
@@ -180,5 +188,74 @@ object PosterEditorStateCodec {
             offsetXFraction = obj.optDouble("offsetXFraction", fallback.offsetXFraction.toDouble()).toFloat(),
             offsetYFraction = obj.optDouble("offsetYFraction", fallback.offsetYFraction.toDouble()).toFloat()
         ).clamped()
+    }
+
+    private fun encodeStockBackground(stock: StockPosterBackgroundMetadata): JSONObject {
+        return JSONObject().apply {
+            put("stableId", stock.stableId)
+            put("provider", stock.provider.id)
+            put("providerImageId", stock.providerImageId)
+            stock.title?.let { put("title", it) }
+            put("previewUrl", stock.previewUrl)
+            stock.regularUrl?.let { put("regularUrl", it) }
+            stock.downloadUrl?.let { put("downloadUrl", it) }
+            stock.sourcePageUrl?.let { put("sourcePageUrl", it) }
+            put("widthPx", stock.widthPx)
+            put("heightPx", stock.heightPx)
+            stock.photographerName?.let { put("photographerName", it) }
+            stock.photographerProfileUrl?.let { put("photographerProfileUrl", it) }
+            put("attributionText", stock.attributionText)
+            put("licenseName", stock.licenseName)
+            stock.licenseUrl?.let { put("licenseUrl", it) }
+            stock.downloadTrackingEndpoint?.let { put("downloadTrackingEndpoint", it) }
+            put("requiresDownloadTracking", stock.requiresDownloadTracking)
+            put("requiresVisibleExportCredit", stock.requiresVisibleExportCredit)
+            put("showCreditOnPoster", stock.showCreditOnPoster)
+            stock.trackedActionId?.let { put("trackedActionId", it) }
+        }
+    }
+
+    private fun decodeStockBackground(obj: JSONObject?): StockPosterBackgroundMetadata? {
+        if (obj == null) return null
+        val provider = StockImageProvider.fromId(obj.optString("provider")) ?: return null
+        val policy = StockProviderCompliancePolicy.forProvider(provider)
+        val imageId = obj.optString("providerImageId").trim().takeIf { it.isNotEmpty() } ?: return null
+        val stableId = obj.optString("stableId").trim().ifEmpty { "${provider.id}:$imageId" }
+        val previewUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(obj.optString("previewUrl")) ?: ""
+        val requiresTracking = policy.capabilities.requiresDownloadTracking ||
+            obj.optBoolean("requiresDownloadTracking", policy.requiresDownloadTracking)
+        val requiresVisibleCredit = policy.capabilities.requiresVisibleExportCredit ||
+            obj.optBoolean("requiresVisibleExportCredit", policy.capabilities.requiresVisibleExportCredit)
+        val showCredit = if (policy.capabilities.allowsUserToHideExportCredit) {
+            obj.optBoolean("showCreditOnPoster", requiresVisibleCredit)
+        } else {
+            true
+        }
+        return StockPosterBackgroundMetadata(
+            stableId = stableId,
+            provider = provider,
+            providerImageId = imageId,
+            title = obj.optString("title").trim().takeIf { it.isNotEmpty() },
+            previewUrl = previewUrl,
+            regularUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(obj.optString("regularUrl")),
+            downloadUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(obj.optString("downloadUrl")),
+            sourcePageUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(obj.optString("sourcePageUrl")),
+            widthPx = obj.optInt("widthPx", 1080).coerceAtLeast(1),
+            heightPx = obj.optInt("heightPx", 1350).coerceAtLeast(1),
+            photographerName = obj.optString("photographerName").trim().takeIf { it.isNotEmpty() },
+            photographerProfileUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(obj.optString("photographerProfileUrl")),
+            attributionText = obj.optString("attributionText").trim().ifEmpty {
+                "Photo from ${provider.displayName}"
+            },
+            licenseName = obj.optString("licenseName").trim().ifEmpty {
+                policy.defaultLicenseInfo().licenseName
+            },
+            licenseUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(obj.optString("licenseUrl")),
+            downloadTrackingEndpoint = StockUrlValidator.sanitizeHttpsUrlOrNull(obj.optString("downloadTrackingEndpoint")),
+            requiresDownloadTracking = requiresTracking,
+            requiresVisibleExportCredit = requiresVisibleCredit,
+            showCreditOnPoster = showCredit,
+            trackedActionId = obj.optString("trackedActionId").trim().takeIf { it.isNotEmpty() }
+        )
     }
 }

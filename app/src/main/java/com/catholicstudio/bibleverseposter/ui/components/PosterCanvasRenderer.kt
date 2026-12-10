@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -51,18 +52,25 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextBlockTarget
 import com.catholicstudio.bibleverseposter.domain.model.TextBlockConfig
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
+import com.catholicstudio.bibleverseposter.ui.screens.stock.rememberEphemeralStockImageLoader
 import kotlin.math.roundToInt
 
 @Immutable
-private data class MeasuredTextBlock(
+internal data class MeasuredTextBlock(
     val target: PosterTextBlockTarget,
     val config: TextBlockConfig,
     val layoutResult: TextLayoutResult,
@@ -84,6 +92,8 @@ fun PosterCanvasSurface(
     snapHorizontalCenter: Boolean,
     isInteractive: Boolean,
     modifier: Modifier = Modifier,
+    stockReloadTrigger: Int = 0,
+    previewBackgroundMaxEdgePx: Int = 1080,
     onTapBlock: (PosterTextBlockTarget) -> Unit = {},
     onDragTransformStart: (PosterTextBlockTarget) -> Unit = {},
     onDragBlock: (deltaXFraction: Float, deltaYFraction: Float) -> Unit = { _, _ -> },
@@ -112,7 +122,7 @@ fun PosterCanvasSurface(
         val canvasWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val canvasHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val referenceBaseWidthPx = with(density) { 360.dp.toPx() }.coerceAtLeast(1f)
-        val scaleFactor = (canvasWidthPx / referenceBaseWidthPx).coerceIn(0.55f, 10.0f)
+        val scaleFactor = (canvasWidthPx / referenceBaseWidthPx).coerceIn(0.20f, 10.0f)
 
         // 1. Background layer with non-destructive adjustments (scale, pan, brightness, blur, tint)
         PosterAdjustedBackgroundLayer(
@@ -120,6 +130,8 @@ fun PosterCanvasSurface(
             editorState = editorState,
             canvasWidthPx = canvasWidthPx,
             canvasHeightPx = canvasHeightPx,
+            stockReloadTrigger = stockReloadTrigger,
+            maxBitmapEdgePx = previewBackgroundMaxEdgePx,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -137,7 +149,7 @@ fun PosterCanvasSurface(
             canvasHeightPx,
             scaleFactor
         ) {
-            measureAllBlocks(
+            measurePosterTextBlocks(
                 draft = draft,
                 editorState = editorState,
                 textMeasurer = textMeasurer,
@@ -220,6 +232,28 @@ fun PosterCanvasSurface(
             Modifier
         }
 
+        val creditText = if (backgroundItem is PosterBackgroundItem.Stock &&
+            backgroundItem.metadata.shouldRenderVisibleCredit
+        ) {
+            backgroundItem.metadata.attributionText.trim().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        val creditLayout = remember(creditText, canvasWidthPx, scaleFactor) {
+            creditText?.let { text ->
+                val maxCreditW = (canvasWidthPx * 0.84f).roundToInt().coerceAtLeast(48)
+                textMeasurer.measure(
+                    text = text,
+                    style = TextStyle(
+                        fontSize = (9.5f * scaleFactor).sp,
+                        textAlign = TextAlign.Center,
+                        color = Color(0xF2FFF8EE)
+                    ),
+                    constraints = Constraints(maxWidth = maxCreditW)
+                )
+            }
+        }
+
         // 3. Foreground decorative layer, contrast overlay, text panel, exact text blocks, and selection guides
         Canvas(
             modifier = Modifier
@@ -234,7 +268,8 @@ fun PosterCanvasSurface(
                 selectedBlockTarget = if (isInteractive) selectedBlockTarget else null,
                 showAlignmentGuides = isInteractive && showAlignmentGuides,
                 snapVerticalCenter = snapVerticalCenter,
-                snapHorizontalCenter = snapHorizontalCenter
+                snapHorizontalCenter = snapHorizontalCenter,
+                creditLayout = creditLayout
             )
         }
     }
@@ -252,6 +287,8 @@ private fun PosterAdjustedBackgroundLayer(
     editorState: PosterEditorState,
     canvasWidthPx: Float,
     canvasHeightPx: Float,
+    stockReloadTrigger: Int,
+    maxBitmapEdgePx: Int = 1080,
     modifier: Modifier = Modifier
 ) {
     val adjustments = editorState.backgroundAdjustments.clamped()
@@ -296,13 +333,15 @@ private fun PosterAdjustedBackgroundLayer(
                     )
                 }
                 is PosterBackgroundItem.Imported -> {
+                    val cappedEdge = maxBitmapEdgePx.coerceIn(256, 1080)
                     val bitmapState = produceState<ImageBitmap?>(
                         initialValue = null,
-                        backgroundItem.imported.filePath
+                        backgroundItem.imported.filePath,
+                        cappedEdge
                     ) {
                         value = BackgroundBitmapCache.loadSampled(
                             filePath = backgroundItem.imported.filePath,
-                            maxEdgePx = 1080
+                            maxEdgePx = cappedEdge
                         )
                     }
                     val loaded = bitmapState.value
@@ -322,6 +361,95 @@ private fun PosterAdjustedBackgroundLayer(
                         )
                     }
                 }
+                is PosterBackgroundItem.Stock -> {
+                    val metadata = backgroundItem.metadata
+                    val policy = StockProviderCompliancePolicy.forProvider(metadata.provider)
+                    val capabilities = policy.capabilities
+                    if (capabilities.requiresHotlinkingForRemoteDisplay && !capabilities.allowsImageByteFetch) {
+                        val hotlinkUrl = remember(metadata.stableId, metadata.regularUrl, metadata.downloadUrl, metadata.previewUrl) {
+                            metadata.resolveBestImageUrl()?.takeIf { url ->
+                                StockUrlValidator.isAllowedHost(url, policy.allowedHostSuffixes)
+                            }
+                        }
+                        if (hotlinkUrl != null) {
+                            val context = LocalContext.current
+                            val ephemeralLoader = rememberEphemeralStockImageLoader()
+                            val targetW = maxBitmapEdgePx.coerceIn(256, 1080)
+                            val targetH = ((targetW * 4) / 3).coerceIn(256, 1440)
+                            val request = remember(hotlinkUrl, stockReloadTrigger, targetW) {
+                                ImageRequest.Builder(context)
+                                    .data(hotlinkUrl)
+                                    .size(targetW, targetH)
+                                    .diskCachePolicy(CachePolicy.DISABLED)
+                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                    .setParameter("reloadTrigger", stockReloadTrigger)
+                                    .build()
+                            }
+                            SubcomposeAsyncImage(
+                                model = request,
+                                imageLoader = ephemeralLoader,
+                                contentDescription = backgroundItem.displayName,
+                                contentScale = ContentScale.Crop,
+                                colorFilter = ColorFilter.colorMatrix(brightnessMatrix),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("poster_stock_hotlinked_image"),
+                                loading = {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color(0xFF1E1719))
+                                    )
+                                },
+                                error = {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color(0xFF1E1719))
+                                            .testTag("poster_stock_unavailable_overlay")
+                                    )
+                                }
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0xFF1E1719))
+                                    .testTag("poster_stock_unavailable_overlay")
+                            )
+                        }
+                    } else if (capabilities.allowsImageByteFetch && capabilities.allowsTemporaryProcessing) {
+                        val loaded = remember(metadata.stableId, stockReloadTrigger, maxBitmapEdgePx) {
+                            BackgroundBitmapCache.getCachedStockImageBitmap(
+                                stableId = metadata.stableId,
+                                minPreferredEdgePx = maxBitmapEdgePx.coerceIn(256, 1080)
+                            )
+                        }
+                        if (loaded != null) {
+                            Image(
+                                bitmap = loaded,
+                                contentDescription = backgroundItem.displayName,
+                                contentScale = ContentScale.Crop,
+                                colorFilter = ColorFilter.colorMatrix(brightnessMatrix),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0xFF1E1719))
+                                    .testTag("poster_stock_unavailable_overlay")
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFF1E1719))
+                                .testTag("poster_stock_unavailable_overlay")
+                        )
+                    }
+                }
                 null -> {
                     Box(
                         modifier = Modifier
@@ -337,7 +465,10 @@ private fun PosterAdjustedBackgroundLayer(
         }
 
         // Brightness adjustment parity for Built-in vector/gradient backgrounds
-        if (backgroundItem !is PosterBackgroundItem.Imported && adjustments.brightness != 0f) {
+        if (backgroundItem !is PosterBackgroundItem.Imported &&
+            backgroundItem !is PosterBackgroundItem.Stock &&
+            adjustments.brightness != 0f
+        ) {
             val brightnessColor = if (adjustments.brightness > 0f) {
                 Color.White.copy(alpha = adjustments.brightness.coerceIn(0f, 0.55f))
             } else {
@@ -384,7 +515,7 @@ private fun PosterAdjustedBackgroundLayer(
     }
 }
 
-private fun measureAllBlocks(
+internal fun measurePosterTextBlocks(
     draft: PosterDraft,
     editorState: PosterEditorState,
     textMeasurer: TextMeasurer,
@@ -458,7 +589,8 @@ private fun DrawScope.drawPosterForegroundAndText(
     selectedBlockTarget: PosterTextBlockTarget?,
     showAlignmentGuides: Boolean,
     snapVerticalCenter: Boolean,
-    snapHorizontalCenter: Boolean
+    snapHorizontalCenter: Boolean,
+    creditLayout: TextLayoutResult?
 ) {
     val w = size.width
     val h = size.height
@@ -634,6 +766,32 @@ private fun DrawScope.drawPosterForegroundAndText(
             color = fillColor,
             topLeft = block.rect.topLeft,
             shadow = shadow
+        )
+    }
+
+    if (creditLayout != null) {
+        val padH = 8f * density * scaleFactor
+        val padV = 3.5f * density * scaleFactor
+        val pillW = creditLayout.size.width + padH * 2f
+        val pillH = creditLayout.size.height + padV * 2f
+        val left = (w - pillW) * 0.5f
+        val bottom = h - m * 0.022f
+        val top = (bottom - pillH).coerceAtLeast(0f)
+        drawRoundRect(
+            color = Color(0x84140E10),
+            topLeft = Offset(left, top),
+            size = Size(pillW, pillH),
+            cornerRadius = CornerRadius(6f * density * scaleFactor, 6f * density * scaleFactor)
+        )
+        drawText(
+            textLayoutResult = creditLayout,
+            color = Color(0xF2FFF8EE),
+            topLeft = Offset(left + padH, top + padV),
+            shadow = Shadow(
+                color = Color(0xBE000000),
+                offset = Offset(0f, 1f * density * scaleFactor),
+                blurRadius = 2f * density * scaleFactor
+            )
         )
     }
 

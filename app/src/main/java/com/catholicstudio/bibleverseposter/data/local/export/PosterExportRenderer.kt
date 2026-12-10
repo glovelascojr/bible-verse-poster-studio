@@ -16,18 +16,25 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.graphics.withSave
 import com.catholicstudio.bibleverseposter.data.local.backgrounds.ImportedBackgroundStorageManager
+import com.catholicstudio.bibleverseposter.data.local.backgrounds.StockTempFileManager
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextAlign
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextBlockTarget
+import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.model.TextBlockConfig
+import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.StockBackgroundUnavailableException
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
+import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
 import com.catholicstudio.bibleverseposter.ui.components.PosterFontMapper
 import com.catholicstudio.bibleverseposter.ui.components.PosterGeometryCalculator
 import kotlin.math.roundToInt
 
 class PosterExportRenderer(
-    private val context: Context
+    private val context: Context,
+    private val stockTempFileManager: StockTempFileManager? = null
 ) {
 
     private data class ExportTextBlock(
@@ -43,10 +50,27 @@ class PosterExportRenderer(
         backgroundItem: PosterBackgroundItem?,
         editorState: PosterEditorState,
         targetWidthPx: Int,
-        targetHeightPx: Int
+        targetHeightPx: Int,
+        preResolvedStockBitmap: Bitmap? = null
     ): Bitmap {
         val safeW = targetWidthPx.coerceIn(120, 2560)
         val safeH = targetHeightPx.coerceIn(120, 2560)
+        if (backgroundItem is PosterBackgroundItem.Stock) {
+            val metadata = backgroundItem.metadata
+            val capabilities = StockProviderCompliancePolicy.forProvider(metadata.provider).capabilities
+            if (!capabilities.allowsExportEmbedding) {
+                throw StockBackgroundUnavailableException(
+                    "${metadata.provider.displayName} terms do not permit exporting this image inside a local PNG file."
+                )
+            }
+            if (metadata.provider == StockImageProvider.PEXELS) {
+                PexelsCompliancePolicy.validateMeaningfulComposition(draft, editorState).getOrElse { err ->
+                    throw StockBackgroundUnavailableException(
+                        err.message ?: "Pexels Terms require an original Bible verse poster composition with visible attribution."
+                    )
+                }
+            }
+        }
         val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
@@ -61,7 +85,8 @@ class PosterExportRenderer(
                 backgroundItem = backgroundItem,
                 editorState = editorState,
                 w = w,
-                h = h
+                h = h,
+                preResolvedStockBitmap = preResolvedStockBitmap
             )
 
             // 2. Measure text blocks using shared PosterGeometryCalculator
@@ -264,6 +289,20 @@ class PosterExportRenderer(
                 }
             }
 
+            // 9. Visible stock attribution credit line when required or enabled
+            if (backgroundItem is PosterBackgroundItem.Stock &&
+                backgroundItem.metadata.shouldRenderVisibleCredit
+            ) {
+                drawStockAttributionCredit(
+                    canvas = canvas,
+                    attributionText = backgroundItem.metadata.attributionText,
+                    w = w,
+                    h = h,
+                    m = m,
+                    scaleUnit = scaleUnit
+                )
+            }
+
             return bitmap
         } catch (t: Throwable) {
             bitmap.recycle()
@@ -276,7 +315,8 @@ class PosterExportRenderer(
         backgroundItem: PosterBackgroundItem?,
         editorState: PosterEditorState,
         w: Float,
-        h: Float
+        h: Float,
+        preResolvedStockBitmap: Bitmap?
     ) {
         val adj = editorState.backgroundAdjustments.clamped()
         val needsBlur = adj.blurRadiusDp > 0.25f
@@ -316,39 +356,62 @@ class PosterExportRenderer(
                         )
                         if (sampled != null) {
                             try {
-                                val srcW = sampled.width.toFloat()
-                                val srcH = sampled.height.toFloat()
-                                val scale = maxOf(w / srcW, h / srcH)
-                                val destW = srcW * scale
-                                val destH = srcH * scale
-                                val left = (w - destW) / 2f
-                                val top = (h - destH) / 2f
-                                val shift = adj.brightness * 255f
-                                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                                    if (adj.brightness != 0f) {
-                                        colorFilter = ColorMatrixColorFilter(
-                                            ColorMatrix(
-                                                floatArrayOf(
-                                                    1f, 0f, 0f, 0f, shift,
-                                                    0f, 1f, 0f, 0f, shift,
-                                                    0f, 0f, 1f, 0f, shift,
-                                                    0f, 0f, 0f, 1f, 0f
-                                                )
-                                            )
-                                        )
-                                    }
-                                }
-                                drawBitmap(
-                                    sampled,
-                                    null,
-                                    RectF(left, top, left + destW, top + destH),
-                                    paint
+                                drawBitmapCenterCroppedWithBrightness(
+                                    canvas = this,
+                                    bitmap = sampled,
+                                    w = w,
+                                    h = h,
+                                    brightness = adj.brightness
                                 )
                             } finally {
                                 sampled.recycle()
                             }
                         } else {
                             drawFallbackGradient(this, w, h)
+                        }
+                    }
+                    is PosterBackgroundItem.Stock -> {
+                        val metadata = backgroundItem.metadata
+                        val capabilities = StockProviderCompliancePolicy.forProvider(metadata.provider).capabilities
+                        if (!capabilities.allowsImageByteFetch || !capabilities.allowsExportEmbedding) {
+                            throw StockBackgroundUnavailableException(
+                                "${metadata.provider.displayName} background cannot be embedded in a static PNG export."
+                            )
+                        }
+                        var ownedTempBitmap: Bitmap? = null
+                        val stockBitmap = preResolvedStockBitmap
+                            ?: BackgroundBitmapCache.getCachedStockAndroidBitmapCopy(
+                                stableId = metadata.stableId,
+                                minPreferredEdgePx = maxOf(w, h).roundToInt()
+                            )?.also { ownedTempBitmap = it }
+                            ?: run {
+                                if (capabilities.allowsTemporaryDiskStorage && capabilities.maxTempRetentionMs > 0L) {
+                                    val tempFile = stockTempFileManager?.getTempFileIfFresh(metadata.stableId)
+                                    if (tempFile != null) {
+                                        ImportedBackgroundStorageManager.decodeSampledBitmap(
+                                            filePath = tempFile.absolutePath,
+                                            maxEdgePx = maxOf(w, h).roundToInt()
+                                        )?.also { ownedTempBitmap = it }
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                            }
+                            ?: throw StockBackgroundUnavailableException(
+                                "${metadata.provider.displayName} background is unavailable for export."
+                            )
+                        try {
+                            drawBitmapCenterCroppedWithBrightness(
+                                canvas = this,
+                                bitmap = stockBitmap,
+                                w = w,
+                                h = h,
+                                brightness = adj.brightness
+                            )
+                        } finally {
+                            ownedTempBitmap?.recycle()
                         }
                     }
                     null -> drawFallbackGradient(this, w, h)
@@ -370,7 +433,10 @@ class PosterExportRenderer(
         }
 
         // Brightness adjustment parity for Built-in/fallback backgrounds
-        if (backgroundItem !is PosterBackgroundItem.Imported && adj.brightness != 0f) {
+        if (backgroundItem !is PosterBackgroundItem.Imported &&
+            backgroundItem !is PosterBackgroundItem.Stock &&
+            adj.brightness != 0f
+        ) {
             val brightnessColor = if (adj.brightness > 0f) {
                 withAlpha(Color.WHITE, adj.brightness.coerceIn(0f, 0.55f))
             } else {
@@ -384,6 +450,96 @@ class PosterExportRenderer(
         }
         if (adj.lightenOverlayAlpha > 0f) {
             canvas.drawRect(0f, 0f, w, h, Paint().apply { color = withAlpha(Color.WHITE, adj.lightenOverlayAlpha) })
+        }
+    }
+
+    private fun drawBitmapCenterCroppedWithBrightness(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        w: Float,
+        h: Float,
+        brightness: Float
+    ) {
+        val srcW = bitmap.width.toFloat().coerceAtLeast(1f)
+        val srcH = bitmap.height.toFloat().coerceAtLeast(1f)
+        val scale = maxOf(w / srcW, h / srcH)
+        val destW = srcW * scale
+        val destH = srcH * scale
+        val left = (w - destW) / 2f
+        val top = (h - destH) / 2f
+        val shift = brightness * 255f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            if (brightness != 0f) {
+                colorFilter = ColorMatrixColorFilter(
+                    ColorMatrix(
+                        floatArrayOf(
+                            1f, 0f, 0f, 0f, shift,
+                            0f, 1f, 0f, 0f, shift,
+                            0f, 0f, 1f, 0f, shift,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                )
+            }
+        }
+        canvas.drawBitmap(
+            bitmap,
+            null,
+            RectF(left, top, left + destW, top + destH),
+            paint
+        )
+    }
+
+    private fun drawStockAttributionCredit(
+        canvas: Canvas,
+        attributionText: String,
+        w: Float,
+        h: Float,
+        m: Float,
+        scaleUnit: Float
+    ) {
+        val cleanText = attributionText.trim()
+        if (cleanText.isEmpty()) return
+
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            textSize = 9.5f * scaleUnit
+            color = Color.argb(242, 255, 248, 238)
+            setShadowLayer(2f * scaleUnit, 0f, 1f * scaleUnit, Color.argb(190, 0, 0, 0))
+        }
+        val maxTextWidth = (w * 0.84f).roundToInt().coerceAtLeast(48)
+        val textWidth = textPaint.measureText(cleanText).coerceAtMost(maxTextWidth.toFloat())
+        val layout = StaticLayout.Builder.obtain(
+            cleanText,
+            0,
+            cleanText.length,
+            textPaint,
+            textWidth.roundToInt().coerceAtLeast(24)
+        )
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setIncludePad(false)
+            .build()
+
+        val padH = 8f * scaleUnit
+        val padV = 3.5f * scaleUnit
+        val pillWidth = layout.width + padH * 2f
+        val pillHeight = layout.height + padV * 2f
+        val left = (w - pillWidth) * 0.5f
+        val bottom = h - m * 0.022f
+        val top = (bottom - pillHeight).coerceAtLeast(0f)
+
+        val backdropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(132, 20, 14, 16)
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(
+            RectF(left, top, left + pillWidth, top + pillHeight),
+            6f * scaleUnit,
+            6f * scaleUnit,
+            backdropPaint
+        )
+        canvas.withSave {
+            translate(left + padH, top + padV)
+            layout.draw(this)
         }
     }
 

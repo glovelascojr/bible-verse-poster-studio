@@ -1,5 +1,7 @@
 package com.catholicstudio.bibleverseposter.ui.screens.editor
 
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignGenerationResult
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignVariationType
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
@@ -22,6 +24,18 @@ enum class EditorSaveStatus {
     SAVED,
     ERROR
 }
+
+data class AutoDesignPreviewUiState(
+    val isVisible: Boolean = false,
+    val isGenerating: Boolean = false,
+    val requestSignatureKey: String? = null,
+    val generationResult: AutoDesignGenerationResult? = null,
+    val selectedVariationType: AutoDesignVariationType? = null,
+    val errorMessage: String? = null,
+    val showApplyConfirmDialog: Boolean = false,
+    val applyErrorMessage: String? = null,
+    val isPreviewStale: Boolean = false
+)
 
 data class PosterEditorUiState(
     val isLoading: Boolean = true,
@@ -46,7 +60,13 @@ data class PosterEditorUiState(
     val isSavingToLibrary: Boolean = false,
     val lastSavedPosterId: Long? = null,
     val librarySaveBannerMessage: String? = null,
+    val appliedAutoDesignBannerMessage: String? = null,
+    val stockBackgroundAvailable: Boolean = true,
+    val isReloadingStockBackground: Boolean = false,
+    val stockReloadTrigger: Int = 0,
+    val stockBackgroundStatusMessage: String? = null,
     val exportSheetState: ExportSheetState = ExportSheetState(),
+    val autoDesignPreviewState: AutoDesignPreviewUiState = AutoDesignPreviewUiState(),
     val errorMessage: String? = null
 ) {
     val availableTextBlocks: List<PosterTextBlockTarget>

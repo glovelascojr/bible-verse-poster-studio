@@ -4,6 +4,7 @@ import com.catholicstudio.bibleverseposter.domain.model.BackgroundCategory
 import com.catholicstudio.bibleverseposter.domain.model.ImportedBackground
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundUsageCheck
+import com.catholicstudio.bibleverseposter.domain.stock.StockImageSelectionHandoff
 
 enum class BackgroundFilter {
     ALL,
@@ -32,6 +33,17 @@ sealed interface ThemesFeedback {
     data class Error(val message: String) : ThemesFeedback
 }
 
+sealed interface StockProcessingUiState {
+    data object Idle : StockProcessingUiState
+    data class Processing(val handoff: StockImageSelectionHandoff) : StockProcessingUiState
+    data class Error(
+        val handoff: StockImageSelectionHandoff,
+        val title: String,
+        val message: String,
+        val isTrackingFailure: Boolean = false
+    ) : StockProcessingUiState
+}
+
 data class DeleteConfirmationState(
     val imported: ImportedBackground,
     val usageCheck: BackgroundUsageCheck
@@ -49,5 +61,6 @@ data class BackgroundThemesUiState(
     val renameInputText: String = "",
     val deleteConfirmation: DeleteConfirmationState? = null,
     val isImporting: Boolean = false,
-    val feedback: ThemesFeedback? = null
+    val feedback: ThemesFeedback? = null,
+    val stockProcessing: StockProcessingUiState = StockProcessingUiState.Idle
 )

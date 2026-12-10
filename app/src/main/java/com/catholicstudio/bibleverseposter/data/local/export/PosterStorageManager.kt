@@ -12,6 +12,9 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.SavedPoster
+import com.catholicstudio.bibleverseposter.domain.stock.StockBackgroundUnavailableException
+import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingService
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,6 +39,7 @@ sealed class PicturesExportOutcome {
 class PosterStorageManager(
     private val context: Context,
     private val exportRenderer: PosterExportRenderer,
+    private val stockImageProcessingService: StockImageProcessingService? = null,
     private val cpuDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
@@ -53,19 +57,38 @@ class PosterStorageManager(
         backgroundItem: PosterBackgroundItem?,
         editorState: PosterEditorState
     ): String? = withContext(cpuDispatcher) {
+        if (backgroundItem is PosterBackgroundItem.Stock) {
+            val capabilities = StockProviderCompliancePolicy.forProvider(backgroundItem.metadata.provider).capabilities
+            if (!capabilities.allowsExportEmbedding) {
+                return@withContext null
+            }
+        }
         val ratio = editorState.resolveAspectRatioValue()
         val (thumbW, thumbH) = if (ratio <= 1f) {
             (THUMBNAIL_MAX_EDGE_PX * ratio).roundToInt().coerceAtLeast(120) to THUMBNAIL_MAX_EDGE_PX
         } else {
             THUMBNAIL_MAX_EDGE_PX to (THUMBNAIL_MAX_EDGE_PX / ratio).roundToInt().coerceAtLeast(120)
         }
-        val bitmap = exportRenderer.renderPosterBitmap(
-            draft = draft,
+        val preResolvedStock = resolveStockBitmapForExport(
             backgroundItem = backgroundItem,
-            editorState = editorState,
-            targetWidthPx = thumbW,
-            targetHeightPx = thumbH
+            maxEdgePx = THUMBNAIL_MAX_EDGE_PX,
+            allowNetworkFetch = false
         )
+        val bitmap = try {
+            exportRenderer.renderPosterBitmap(
+                draft = draft,
+                backgroundItem = backgroundItem,
+                editorState = editorState,
+                targetWidthPx = thumbW,
+                targetHeightPx = thumbH,
+                preResolvedStockBitmap = preResolvedStock
+            )
+        } catch (_: Throwable) {
+            preResolvedStock?.recycle()
+            return@withContext null
+        } finally {
+            preResolvedStock?.recycle()
+        }
         val fileName = "poster_${UUID.randomUUID()}_thumb.jpg"
         val dest = File(posterThumbnailsDir, fileName)
         val tmp = File(posterThumbnailsDir, "$fileName.tmp")
@@ -101,13 +124,23 @@ class PosterStorageManager(
         if (forTemporaryShareCache) {
             pruneOldShareCacheFiles()
         }
-        val bitmap = exportRenderer.renderPosterBitmap(
-            draft = draft,
+        val preResolvedStock = resolveStockBitmapForExport(
             backgroundItem = backgroundItem,
-            editorState = editorState,
-            targetWidthPx = dimensions.widthPx,
-            targetHeightPx = dimensions.heightPx
+            maxEdgePx = maxOf(dimensions.widthPx, dimensions.heightPx),
+            allowNetworkFetch = true
         )
+        val bitmap = try {
+            exportRenderer.renderPosterBitmap(
+                draft = draft,
+                backgroundItem = backgroundItem,
+                editorState = editorState,
+                targetWidthPx = dimensions.widthPx,
+                targetHeightPx = dimensions.heightPx,
+                preResolvedStockBitmap = preResolvedStock
+            )
+        } finally {
+            preResolvedStock?.recycle()
+        }
         val dir = if (forTemporaryShareCache) shareCacheDir else savedPostersDir
         val fileName = "poster_${UUID.randomUUID()}.png"
         val dest = File(dir, fileName)
@@ -131,6 +164,34 @@ class PosterStorageManager(
             throw t
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private suspend fun resolveStockBitmapForExport(
+        backgroundItem: PosterBackgroundItem?,
+        maxEdgePx: Int,
+        allowNetworkFetch: Boolean
+    ): Bitmap? {
+        val stockItem = backgroundItem as? PosterBackgroundItem.Stock ?: return null
+        val capabilities = StockProviderCompliancePolicy.forProvider(stockItem.metadata.provider).capabilities
+        if (!capabilities.allowsImageByteFetch || !capabilities.allowsExportEmbedding) {
+            if (allowNetworkFetch) {
+                throw StockBackgroundUnavailableException(
+                    "${stockItem.metadata.provider.displayName} terms do not permit exporting this image inside a local PNG file."
+                )
+            }
+            return null
+        }
+        val processor = stockImageProcessingService ?: return null
+        val result = processor.resolveForRendering(
+            metadata = stockItem.metadata,
+            maxEdgePx = maxEdgePx,
+            allowNetworkFetch = allowNetworkFetch
+        )
+        return if (allowNetworkFetch) {
+            result.getOrThrow()
+        } else {
+            result.getOrNull()
         }
     }
 

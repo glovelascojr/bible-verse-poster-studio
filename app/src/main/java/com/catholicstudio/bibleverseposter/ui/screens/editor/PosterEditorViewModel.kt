@@ -7,10 +7,17 @@ import androidx.lifecycle.viewModelScope
 import com.catholicstudio.bibleverseposter.data.local.export.PicturesExportOutcome
 import com.catholicstudio.bibleverseposter.data.local.export.PosterShareHelper
 import com.catholicstudio.bibleverseposter.data.local.export.PosterStorageManager
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignFailureCode
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignGenerationResult
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignLayoutEngine
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignRequest
+import com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignVariationType
+import com.catholicstudio.bibleverseposter.domain.autodesign.LocalAutoDesignLayoutEngine
 import com.catholicstudio.bibleverseposter.domain.model.AspectRatioPreset
 import com.catholicstudio.bibleverseposter.domain.model.BackgroundAdjustmentsConfig
 import com.catholicstudio.bibleverseposter.domain.model.DecorativeElementsConfig
 import com.catholicstudio.bibleverseposter.domain.model.EditorLayoutPreset
+import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.PosterFontFamily
@@ -18,13 +25,25 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterLayoutPresetDefini
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextAlign
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextBlockTarget
 import com.catholicstudio.bibleverseposter.domain.model.SavedPoster
+import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
+import com.catholicstudio.bibleverseposter.domain.model.StockPosterBackgroundMetadata
 import com.catholicstudio.bibleverseposter.domain.model.TextEffectsConfig
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.DraftRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PosterRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PreferencesRepository
+import com.catholicstudio.bibleverseposter.domain.repository.resolvePosterBackground
+import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.StockDownloadTrackingResult
+import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingService
+import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
+import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
 import com.catholicstudio.bibleverseposter.ui.components.ExportSheetState
 import com.catholicstudio.bibleverseposter.ui.components.PosterGeometryCalculator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +52,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class PosterEditorViewModel(
@@ -44,7 +65,10 @@ class PosterEditorViewModel(
     private val backgroundRepository: BackgroundRepository,
     private val preferencesRepository: PreferencesRepository,
     private val storageManager: PosterStorageManager? = null,
-    private val shareHelper: PosterShareHelper? = null
+    private val shareHelper: PosterShareHelper? = null,
+    private val stockImageProcessingService: StockImageProcessingService? = null,
+    private val autoDesignLayoutEngine: AutoDesignLayoutEngine = LocalAutoDesignLayoutEngine(),
+    private val autoDesignDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PosterEditorUiState())
@@ -52,6 +76,7 @@ class PosterEditorViewModel(
 
     private val historyManager = EditorHistoryManager()
     private var saveJob: Job? = null
+    private var autoDesignGenerationJob: Job? = null
     private var isContinuousGestureActive = false
     private var pendingDocumentFile: File? = null
 
@@ -63,7 +88,12 @@ class PosterEditorViewModel(
                     _uiState.update { it.copy(isLoading = false, notFound = true) }
                     return@launch
                 }
-                val backgroundItem = backgroundRepository.findBackgroundById(loadedPoster.backgroundId)
+                val backgroundItem = resolvePosterBackground(
+                    backgroundRepository = backgroundRepository,
+                    backgroundId = loadedPoster.backgroundId,
+                    backgroundType = loadedPoster.backgroundType,
+                    editorState = loadedPoster.editorState
+                )
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -78,6 +108,7 @@ class PosterEditorViewModel(
                         saveStatus = EditorSaveStatus.SAVED
                     )
                 }
+                ensureStockBackgroundReady(backgroundItem, allowNetworkFetch = true)
             } else {
                 val loadedDraft = draftRepository.getDraftById(draftId).getOrNull()
                     ?: draftRepository.getActiveDraft().getOrNull()?.takeIf { it.id == draftId }
@@ -107,7 +138,12 @@ class PosterEditorViewModel(
                         loadedDraft.editorState
                     }
 
-                val backgroundItem = backgroundRepository.findBackgroundById(loadedDraft.selectedBackgroundId)
+                val backgroundItem = resolvePosterBackground(
+                    backgroundRepository = backgroundRepository,
+                    backgroundId = loadedDraft.selectedBackgroundId,
+                    backgroundType = loadedDraft.selectedBackgroundType,
+                    editorState = initialEditorState
+                )
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -120,6 +156,7 @@ class PosterEditorViewModel(
                         saveStatus = EditorSaveStatus.SAVED
                     )
                 }
+                ensureStockBackgroundReady(backgroundItem, allowNetworkFetch = true)
             }
         }
 
@@ -135,16 +172,39 @@ class PosterEditorViewModel(
                     val currentState = _uiState.value
                     val currentDraft = currentState.draft ?: return@collect
                     if (poster != null && poster.id == currentState.editingSavedPosterId) {
-                        val resolvedBg = backgroundRepository.findBackgroundById(poster.backgroundId)
+                        val effectiveStockBg = poster.editorState.stockBackground
+                        val resolvedBg = resolvePosterBackground(
+                            backgroundRepository = backgroundRepository,
+                            backgroundId = poster.backgroundId,
+                            backgroundType = poster.backgroundType,
+                            editorState = poster.editorState
+                        )
+                        val backgroundChanged = currentState.selectedBackground?.id != resolvedBg?.id
                         _uiState.update { state ->
+                            val nextDraft = currentDraft.copy(
+                                selectedBackgroundId = poster.backgroundId,
+                                selectedBackgroundType = poster.backgroundType
+                            )
+                            val nextEditorState = if (state.editorState.stockBackground?.stableId != effectiveStockBg?.stableId) {
+                                state.editorState.copy(stockBackground = effectiveStockBg)
+                            } else {
+                                state.editorState
+                            }
                             state.copy(
                                 editingSavedPosterTitle = poster.title,
-                                draft = currentDraft.copy(
-                                    selectedBackgroundId = poster.backgroundId,
-                                    selectedBackgroundType = poster.backgroundType
-                                ),
-                                selectedBackground = resolvedBg
+                                draft = nextDraft,
+                                editorState = nextEditorState,
+                                selectedBackground = resolvedBg,
+                                autoDesignPreviewState = markPreviewStaleIfNeeded(
+                                    preview = state.autoDesignPreviewState,
+                                    draft = nextDraft,
+                                    editorState = nextEditorState,
+                                    backgroundItem = resolvedBg
+                                )
                             )
+                        }
+                        if (backgroundChanged) {
+                            ensureStockBackgroundReady(resolvedBg, allowNetworkFetch = true)
                         }
                     }
                 }
@@ -157,17 +217,45 @@ class PosterEditorViewModel(
                 ) { activeDraft, _ ->
                     activeDraft
                 }.collect { activeDraft ->
-                    val currentDraft = _uiState.value.draft ?: return@collect
+                    val currentState = _uiState.value
+                    val currentDraft = currentState.draft ?: return@collect
                     if (activeDraft != null && activeDraft.id == currentDraft.id) {
-                        val resolvedBg = backgroundRepository.findBackgroundById(activeDraft.selectedBackgroundId)
+                        val effectiveStockBg = activeDraft.editorState.stockBackground
+                        val resolvedBg = resolvePosterBackground(
+                            backgroundRepository = backgroundRepository,
+                            backgroundId = activeDraft.selectedBackgroundId,
+                            backgroundType = activeDraft.selectedBackgroundType,
+                            editorState = activeDraft.editorState
+                        )
+                        val backgroundChanged = currentState.selectedBackground?.id != resolvedBg?.id
                         _uiState.update { state ->
-                            state.copy(
-                                draft = state.draft?.copy(
-                                    selectedBackgroundId = activeDraft.selectedBackgroundId,
-                                    selectedBackgroundType = activeDraft.selectedBackgroundType
-                                ),
-                                selectedBackground = resolvedBg
+                            val nextDraft = state.draft?.copy(
+                                selectedBackgroundId = activeDraft.selectedBackgroundId,
+                                selectedBackgroundType = activeDraft.selectedBackgroundType
                             )
+                            val nextEditorState = if (state.editorState.stockBackground?.stableId != effectiveStockBg?.stableId) {
+                                state.editorState.copy(stockBackground = effectiveStockBg)
+                            } else {
+                                state.editorState
+                            }
+                            state.copy(
+                                draft = nextDraft,
+                                editorState = nextEditorState,
+                                selectedBackground = resolvedBg,
+                                autoDesignPreviewState = if (nextDraft != null) {
+                                    markPreviewStaleIfNeeded(
+                                        preview = state.autoDesignPreviewState,
+                                        draft = nextDraft,
+                                        editorState = nextEditorState,
+                                        backgroundItem = resolvedBg
+                                    )
+                                } else {
+                                    state.autoDesignPreviewState
+                                }
+                            )
+                        }
+                        if (backgroundChanged) {
+                            ensureStockBackgroundReady(resolvedBg, allowNetworkFetch = true)
                         }
                     }
                 }
@@ -266,7 +354,8 @@ class PosterEditorViewModel(
                 aspectRatio = current.aspectRatio,
                 customAspectWidth = current.customAspectWidth,
                 customAspectHeight = current.customAspectHeight,
-                preserveBackgroundAdjustments = current.backgroundAdjustments
+                preserveBackgroundAdjustments = current.backgroundAdjustments,
+                preserveStockBackground = current.stockBackground
             )
         }
     }
@@ -383,6 +472,33 @@ class PosterEditorViewModel(
         }
     }
 
+    fun onToggleStockCreditVisibility(showCredit: Boolean) {
+        val currentMeta = _uiState.value.editorState.stockBackground ?: return
+        val capabilities = StockProviderCompliancePolicy.forProvider(currentMeta.provider).capabilities
+        val effectiveVisible = if (!capabilities.allowsUserToHideExportCredit || capabilities.requiresVisibleExportCredit) {
+            true
+        } else {
+            showCredit
+        }
+        if (currentMeta.showCreditOnPoster == effectiveVisible) return
+        val updatedMeta = currentMeta.copy(showCreditOnPoster = effectiveVisible)
+        applyStateChange(recordHistory = true) { current ->
+            current.copy(stockBackground = updatedMeta)
+        }
+        _uiState.update { state ->
+            val currentBg = state.selectedBackground
+            if (currentBg is PosterBackgroundItem.Stock) {
+                state.copy(selectedBackground = PosterBackgroundItem.Stock(updatedMeta))
+            } else {
+                state
+            }
+        }
+    }
+
+    fun onRetryLoadStockBackground() {
+        ensureStockBackgroundReady(_uiState.value.selectedBackground, allowNetworkFetch = true)
+    }
+
     // --- Undo / Redo & Reset Actions ---
 
     fun undo() {
@@ -465,7 +581,8 @@ class PosterEditorViewModel(
                 aspectRatio = current.aspectRatio,
                 customAspectWidth = current.customAspectWidth,
                 customAspectHeight = current.customAspectHeight,
-                preserveBackgroundAdjustments = BackgroundAdjustmentsConfig()
+                preserveBackgroundAdjustments = BackgroundAdjustmentsConfig(),
+                preserveStockBackground = current.stockBackground
             )
         }
     }
@@ -529,6 +646,19 @@ class PosterEditorViewModel(
         saveJob?.cancel()
         viewModelScope.launch {
             _uiState.update { it.copy(isSavingToLibrary = true, savePosterError = null) }
+            val trackingFailureMessage = verifyStockComplianceBeforeAction(
+                backgroundItem = state.selectedBackground,
+                isExportOrShare = false
+            )
+            if (trackingFailureMessage != null) {
+                _uiState.update {
+                    it.copy(
+                        isSavingToLibrary = false,
+                        savePosterError = trackingFailureMessage
+                    )
+                }
+                return@launch
+            }
             posterRepository.saveNewPosterFromDraft(
                 draft = currentDraft,
                 title = trimmedTitle,
@@ -566,12 +696,14 @@ class PosterEditorViewModel(
         val dimensions = SavedPoster.resolveExportDimensions(state.editorState)
         val rawTitle = state.editingSavedPosterTitle
             ?: currentDraft.reference.ifBlank { "bible_verse_poster" }
+        val attributionText = resolveExportAttributionText(state.selectedBackground)
         _uiState.update {
             it.copy(
                 exportSheetState = ExportSheetState(
                     isVisible = true,
                     dimensions = dimensions,
-                    defaultFileName = PosterStorageManager.sanitizePngFileName(rawTitle)
+                    defaultFileName = PosterStorageManager.sanitizePngFileName(rawTitle),
+                    attributionText = attributionText
                 )
             )
         }
@@ -611,6 +743,9 @@ class PosterEditorViewModel(
                 )
             }
             runCatching {
+                verifyStockComplianceBeforeAction(state.selectedBackground)?.let { reason ->
+                    throw IllegalStateException(reason)
+                }
                 persistEditorState(currentDraft.id, state.editorState)
                 val managedFile = storage.renderManagedPng(
                     draft = currentDraft,
@@ -684,6 +819,9 @@ class PosterEditorViewModel(
                 )
             }
             runCatching {
+                verifyStockComplianceBeforeAction(state.selectedBackground)?.let { reason ->
+                    throw IllegalStateException(reason)
+                }
                 persistEditorState(currentDraft.id, state.editorState)
                 val managedFile = pendingDocumentFile?.takeIf { it.exists() }
                     ?: storage.renderManagedPng(
@@ -736,6 +874,7 @@ class PosterEditorViewModel(
         val dimensions = SavedPoster.resolveExportDimensions(state.editorState)
         val title = state.editingSavedPosterTitle
             ?: currentDraft.reference.ifBlank { "Bible Verse Poster" }
+        val attributionText = resolveExportAttributionText(state.selectedBackground)
 
         viewModelScope.launch {
             _uiState.update {
@@ -747,6 +886,9 @@ class PosterEditorViewModel(
                 )
             }
             runCatching {
+                verifyStockComplianceBeforeAction(state.selectedBackground)?.let { reason ->
+                    throw IllegalStateException(reason)
+                }
                 val shareFile = storage.renderManagedPng(
                     draft = currentDraft,
                     backgroundItem = state.selectedBackground,
@@ -758,7 +900,8 @@ class PosterEditorViewModel(
                     file = shareFile,
                     title = title,
                     reference = currentDraft.reference,
-                    chooserTitle = "Share Bible Verse Poster"
+                    chooserTitle = "Share Bible Verse Poster",
+                    attributionText = attributionText
                 ) ?: throw IllegalStateException("Exported PNG file is missing or unreadable.")
             }.onSuccess { intent ->
                 _uiState.update {
@@ -811,6 +954,381 @@ class PosterEditorViewModel(
 
     fun onDismissError() {
         _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    // --- Five Automatic Poster Design Variation Previews & Apply (Phases 7B & 7C) ---
+
+    fun openAutoDesignPreviews() {
+        val state = _uiState.value
+        val currentDraft = state.draft ?: return
+        val signatureKey = buildAutoDesignSignatureKey(
+            draft = currentDraft,
+            editorState = state.editorState,
+            backgroundItem = state.selectedBackground
+        )
+        val existingPreview = state.autoDesignPreviewState
+
+        if (existingPreview.isGenerating && existingPreview.requestSignatureKey == signatureKey) {
+            _uiState.update {
+                it.copy(
+                    autoDesignPreviewState = existingPreview.copy(
+                        isVisible = true,
+                        showApplyConfirmDialog = false,
+                        applyErrorMessage = null
+                    )
+                )
+            }
+            return
+        }
+
+        val existingResult = existingPreview.generationResult
+        if (!existingPreview.isGenerating &&
+            !existingPreview.isPreviewStale &&
+            existingPreview.requestSignatureKey == signatureKey &&
+            existingResult != null &&
+            existingResult !is AutoDesignGenerationResult.Failure
+        ) {
+            val validTypes = existingResult.validVariationsOrEmpty().map { it.variationType }
+            val preservedSelection = existingPreview.selectedVariationType?.takeIf { it in validTypes }
+            _uiState.update {
+                it.copy(
+                    autoDesignPreviewState = existingPreview.copy(
+                        isVisible = true,
+                        selectedVariationType = preservedSelection,
+                        errorMessage = null,
+                        showApplyConfirmDialog = false,
+                        applyErrorMessage = null,
+                        isPreviewStale = false
+                    )
+                )
+            }
+            return
+        }
+
+        launchAutoDesignGeneration(
+            draft = currentDraft,
+            editorState = state.editorState,
+            backgroundItem = state.selectedBackground,
+            signatureKey = signatureKey
+        )
+    }
+
+    fun selectAutoDesignPreview(variationType: AutoDesignVariationType) {
+        _uiState.update { state ->
+            val preview = state.autoDesignPreviewState
+            val result = preview.generationResult ?: return@update state
+            val validTypes = result.validVariationsOrEmpty().map { it.variationType }
+            if (variationType !in validTypes) {
+                return@update state.copy(
+                    autoDesignPreviewState = preview.copy(
+                        showApplyConfirmDialog = false,
+                        applyErrorMessage = "“${variationType.displayName}” is unavailable for this poster and cannot be applied."
+                    )
+                )
+            }
+            state.copy(
+                autoDesignPreviewState = preview.copy(
+                    selectedVariationType = variationType,
+                    applyErrorMessage = null,
+                    showApplyConfirmDialog = false
+                )
+            )
+        }
+    }
+
+    fun retryAutoDesignPreviews() {
+        val state = _uiState.value
+        val currentDraft = state.draft ?: return
+        val signatureKey = buildAutoDesignSignatureKey(
+            draft = currentDraft,
+            editorState = state.editorState,
+            backgroundItem = state.selectedBackground
+        )
+        launchAutoDesignGeneration(
+            draft = currentDraft,
+            editorState = state.editorState,
+            backgroundItem = state.selectedBackground,
+            signatureKey = signatureKey
+        )
+    }
+
+    fun dismissAutoDesignPreviews() {
+        autoDesignGenerationJob?.cancel()
+        autoDesignGenerationJob = null
+        _uiState.update { state ->
+            val preview = state.autoDesignPreviewState
+            state.copy(
+                autoDesignPreviewState = preview.copy(
+                    isVisible = false,
+                    isGenerating = false,
+                    showApplyConfirmDialog = false,
+                    applyErrorMessage = null,
+                    requestSignatureKey = if (preview.isGenerating) null else preview.requestSignatureKey
+                )
+            )
+        }
+    }
+
+    fun requestApplySelectedAutoDesign(isRenderSafe: Boolean = true) {
+        val state = _uiState.value
+        val validation = validateSelectedAutoDesignForApply(state, isRenderSafe)
+        if (validation.validVariation == null) {
+            _uiState.update { current ->
+                current.copy(
+                    autoDesignPreviewState = current.autoDesignPreviewState.copy(
+                        showApplyConfirmDialog = false,
+                        applyErrorMessage = validation.errorMessage,
+                        isPreviewStale = current.autoDesignPreviewState.isPreviewStale || validation.isStale
+                    )
+                )
+            }
+            return
+        }
+        _uiState.update { current ->
+            current.copy(
+                autoDesignPreviewState = current.autoDesignPreviewState.copy(
+                    showApplyConfirmDialog = true,
+                    applyErrorMessage = null
+                )
+            )
+        }
+    }
+
+    fun dismissApplyAutoDesignConfirmation() {
+        _uiState.update { current ->
+            current.copy(
+                autoDesignPreviewState = current.autoDesignPreviewState.copy(
+                    showApplyConfirmDialog = false
+                )
+            )
+        }
+    }
+
+    fun confirmApplySelectedAutoDesign(isRenderSafe: Boolean = true) {
+        isContinuousGestureActive = false
+        autoDesignGenerationJob?.cancel()
+        autoDesignGenerationJob = null
+
+        var applySucceeded = false
+        _uiState.update { state ->
+            val validation = validateSelectedAutoDesignForApply(state, isRenderSafe)
+            val chosenVariation = validation.validVariation
+            if (chosenVariation == null) {
+                return@update state.copy(
+                    autoDesignPreviewState = state.autoDesignPreviewState.copy(
+                        showApplyConfirmDialog = false,
+                        applyErrorMessage = validation.errorMessage,
+                        isPreviewStale = state.autoDesignPreviewState.isPreviewStale || validation.isStale
+                    )
+                )
+            }
+
+            val previousState = state.editorState
+            val appliedState = chosenVariation.editorState.copy(
+                aspectRatio = previousState.aspectRatio,
+                customAspectWidth = previousState.customAspectWidth,
+                customAspectHeight = previousState.customAspectHeight,
+                backgroundAdjustments = previousState.backgroundAdjustments,
+                stockBackground = previousState.stockBackground
+            )
+
+            if (appliedState != previousState) {
+                historyManager.recordSnapshot(previousState)
+            }
+            applySucceeded = true
+
+            val resolvedBlockTarget = if (state.selectedBlockTarget in state.availableTextBlocks) {
+                state.selectedBlockTarget
+            } else {
+                PosterTextBlockTarget.VERSE
+            }
+
+            state.copy(
+                editorState = appliedState,
+                selectedBlockTarget = resolvedBlockTarget,
+                canUndo = historyManager.canUndo,
+                canRedo = historyManager.canRedo,
+                saveStatus = EditorSaveStatus.IDLE,
+                appliedAutoDesignBannerMessage = "Applied “${chosenVariation.title}” layout design",
+                autoDesignPreviewState = state.autoDesignPreviewState.copy(
+                    isVisible = false,
+                    isGenerating = false,
+                    showApplyConfirmDialog = false,
+                    applyErrorMessage = null,
+                    isPreviewStale = false
+                ),
+                errorMessage = null
+            )
+        }
+
+        if (applySucceeded) {
+            // Cancel any pending debounced write and intentionally do NOT schedule a Room write here:
+            // application lives cleanly in active editor state + 1-step Undo until subsequent user edit or explicit save/flush.
+            saveJob?.cancel()
+        }
+    }
+
+    fun onDismissAppliedAutoDesignBanner() {
+        _uiState.update { it.copy(appliedAutoDesignBannerMessage = null) }
+    }
+
+    private data class AutoDesignApplyValidation(
+        val validVariation: com.catholicstudio.bibleverseposter.domain.autodesign.AutoDesignVariation? = null,
+        val errorMessage: String? = null,
+        val isStale: Boolean = false
+    )
+
+    private fun validateSelectedAutoDesignForApply(
+        state: PosterEditorUiState,
+        isRenderSafe: Boolean
+    ): AutoDesignApplyValidation {
+        val draft = state.draft
+            ?: return AutoDesignApplyValidation(errorMessage = "No active poster draft is available.")
+        val preview = state.autoDesignPreviewState
+        val result = preview.generationResult
+        if (preview.isGenerating || result == null || result is AutoDesignGenerationResult.Failure) {
+            return AutoDesignApplyValidation(errorMessage = "Generate valid previews before applying a design.")
+        }
+
+        val currentSignature = buildAutoDesignSignatureKey(draft, state.editorState, state.selectedBackground)
+        if (preview.isPreviewStale || preview.requestSignatureKey != currentSignature) {
+            return AutoDesignApplyValidation(
+                errorMessage = "Your poster draft or background changed since these previews were composed. Tap Retry to refresh them.",
+                isStale = true
+            )
+        }
+
+        val selectedType = preview.selectedVariationType
+            ?: return AutoDesignApplyValidation(errorMessage = "Select one of the 5 available variations before applying.")
+
+        val candidate = result.validVariationsOrEmpty().firstOrNull { it.variationType == selectedType }
+            ?: return AutoDesignApplyValidation(
+                errorMessage = "“${selectedType.displayName}” is unavailable for this poster and cannot be applied."
+            )
+
+        if (!isRenderSafe) {
+            return AutoDesignApplyValidation(
+                errorMessage = "“${selectedType.displayName}” is unavailable because it did not pass render verification."
+            )
+        }
+
+        val resolvedRatio = state.editorState.resolveAspectRatioValue()
+        if (!resolvedRatio.isFinite() || resolvedRatio <= 0f) {
+            return AutoDesignApplyValidation(errorMessage = "Current poster aspect ratio is invalid.")
+        }
+
+        return AutoDesignApplyValidation(validVariation = candidate)
+    }
+
+    private fun markPreviewStaleIfNeeded(
+        preview: AutoDesignPreviewUiState,
+        draft: PosterDraft,
+        editorState: PosterEditorState,
+        backgroundItem: PosterBackgroundItem?
+    ): AutoDesignPreviewUiState {
+        if (preview.generationResult == null || preview.isGenerating) return preview
+        val currentSignature = buildAutoDesignSignatureKey(draft, editorState, backgroundItem)
+        return if (preview.requestSignatureKey != currentSignature) {
+            preview.copy(
+                isPreviewStale = true,
+                showApplyConfirmDialog = false
+            )
+        } else {
+            preview
+        }
+    }
+
+    private fun launchAutoDesignGeneration(
+        draft: PosterDraft,
+        editorState: PosterEditorState,
+        backgroundItem: PosterBackgroundItem?,
+        signatureKey: String
+    ) {
+        autoDesignGenerationJob?.cancel()
+        _uiState.update {
+            it.copy(
+                autoDesignPreviewState = AutoDesignPreviewUiState(
+                    isVisible = true,
+                    isGenerating = true,
+                    requestSignatureKey = signatureKey,
+                    generationResult = null,
+                    selectedVariationType = null,
+                    errorMessage = null,
+                    showApplyConfirmDialog = false,
+                    applyErrorMessage = null,
+                    isPreviewStale = false
+                )
+            )
+        }
+
+        val request = AutoDesignRequest(
+            draft = draft,
+            baseEditorState = editorState,
+            backgroundItem = backgroundItem
+        )
+
+        autoDesignGenerationJob = viewModelScope.launch {
+            val result = try {
+                withContext(autoDesignDispatcher) {
+                    autoDesignLayoutEngine.generateVariations(request)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                AutoDesignGenerationResult.Failure(
+                    reason = t.message ?: "Unable to compose automatic layout variations.",
+                    failureCode = AutoDesignFailureCode.INVALID_CANVAS_GEOMETRY
+                )
+            }
+
+            if (!isActive) return@launch
+
+            val errorMsg = when (result) {
+                is AutoDesignGenerationResult.Failure -> result.reason
+                else -> null
+            }
+
+            _uiState.update { state ->
+                if (state.autoDesignPreviewState.requestSignatureKey != signatureKey ||
+                    !state.autoDesignPreviewState.isVisible
+                ) {
+                    state
+                } else {
+                    state.copy(
+                        autoDesignPreviewState = state.autoDesignPreviewState.copy(
+                            isGenerating = false,
+                            generationResult = result,
+                            selectedVariationType = null,
+                            errorMessage = errorMsg,
+                            showApplyConfirmDialog = false,
+                            applyErrorMessage = null,
+                            isPreviewStale = false
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildAutoDesignSignatureKey(
+        draft: PosterDraft,
+        editorState: PosterEditorState,
+        backgroundItem: PosterBackgroundItem?
+    ): String {
+        val stockMeta = editorState.stockBackground
+        return buildString {
+            append(draft.verseText.hashCode()).append('|')
+            append(draft.verseText.length).append('|')
+            append(draft.reference.hashCode()).append('|')
+            append(draft.reflection.hashCode()).append('|')
+            append(draft.signature.hashCode()).append('|')
+            append(editorState.aspectRatio.name).append('|')
+            append(editorState.customAspectWidth).append('x').append(editorState.customAspectHeight).append('|')
+            append(editorState.backgroundAdjustments.hashCode()).append('|')
+            append(backgroundItem?.id.orEmpty()).append('|')
+            append(stockMeta?.stableId.orEmpty()).append('|')
+            append(stockMeta?.shouldRenderVisibleCredit == true)
+        }
     }
 
     private fun applySelectedBlockSliderOrDiscrete(
@@ -867,11 +1385,22 @@ class PosterEditorViewModel(
                 if (recordHistory) {
                     historyManager.recordSnapshot(state.editorState)
                 }
+                val currentDraft = state.draft
                 state.copy(
                     editorState = updated,
                     canUndo = historyManager.canUndo,
                     canRedo = historyManager.canRedo,
                     saveStatus = EditorSaveStatus.SAVING,
+                    autoDesignPreviewState = if (currentDraft != null) {
+                        markPreviewStaleIfNeeded(
+                            preview = state.autoDesignPreviewState,
+                            draft = currentDraft,
+                            editorState = updated,
+                            backgroundItem = state.selectedBackground
+                        )
+                    } else {
+                        state.autoDesignPreviewState
+                    },
                     errorMessage = null
                 )
             }
@@ -946,9 +1475,163 @@ class PosterEditorViewModel(
         }
     }
 
+    private fun ensureStockBackgroundReady(
+        backgroundItem: PosterBackgroundItem?,
+        allowNetworkFetch: Boolean
+    ) {
+        if (backgroundItem !is PosterBackgroundItem.Stock) {
+            _uiState.update {
+                it.copy(
+                    stockBackgroundAvailable = true,
+                    isReloadingStockBackground = false,
+                    stockBackgroundStatusMessage = null
+                )
+            }
+            return
+        }
+        val metadata = backgroundItem.metadata
+        val policy = StockProviderCompliancePolicy.forProvider(metadata.provider)
+        val capabilities = policy.capabilities
+        if (capabilities.requiresHotlinkingForRemoteDisplay && !capabilities.allowsImageByteFetch) {
+            val hotlinkUrl = metadata.resolveBestImageUrl()
+            val isValidHotlink = hotlinkUrl != null &&
+                StockUrlValidator.isAllowedHost(hotlinkUrl, policy.allowedHostSuffixes)
+            _uiState.update {
+                it.copy(
+                    stockBackgroundAvailable = isValidHotlink,
+                    isReloadingStockBackground = false,
+                    stockReloadTrigger = it.stockReloadTrigger + 1,
+                    stockBackgroundStatusMessage = if (isValidHotlink) {
+                        null
+                    } else {
+                        "${metadata.provider.displayName} requires a valid Unsplash HTTPS image URL for hotlinked remote display."
+                    }
+                )
+            }
+            return
+        }
+        if (!capabilities.allowsImageByteFetch || !capabilities.allowsTemporaryProcessing) {
+            _uiState.update {
+                it.copy(
+                    stockBackgroundAvailable = false,
+                    isReloadingStockBackground = false,
+                    stockBackgroundStatusMessage = capabilities.usageSummary
+                )
+            }
+            return
+        }
+        if (BackgroundBitmapCache.getCachedStockImageBitmap(metadata.stableId, 720) != null) {
+            _uiState.update {
+                it.copy(
+                    stockBackgroundAvailable = true,
+                    isReloadingStockBackground = false,
+                    stockBackgroundStatusMessage = null
+                )
+            }
+            return
+        }
+        val processor = stockImageProcessingService
+        if (processor == null) {
+            _uiState.update {
+                it.copy(
+                    stockBackgroundAvailable = false,
+                    isReloadingStockBackground = false,
+                    stockBackgroundStatusMessage = "${metadata.provider.displayName} image cache is unavailable."
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isReloadingStockBackground = true,
+                    stockBackgroundStatusMessage = null
+                )
+            }
+            processor.resolveForRendering(
+                metadata = metadata,
+                maxEdgePx = 1080,
+                allowNetworkFetch = allowNetworkFetch
+            ).onSuccess { bitmap ->
+                bitmap.recycle()
+                _uiState.update {
+                    it.copy(
+                        stockBackgroundAvailable = true,
+                        isReloadingStockBackground = false,
+                        stockReloadTrigger = it.stockReloadTrigger + 1,
+                        stockBackgroundStatusMessage = null
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        stockBackgroundAvailable = false,
+                        isReloadingStockBackground = false,
+                        stockBackgroundStatusMessage = err.message
+                            ?: "${metadata.provider.displayName} background is currently unavailable."
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun verifyStockComplianceBeforeAction(
+        backgroundItem: PosterBackgroundItem?,
+        isExportOrShare: Boolean = true
+    ): String? {
+        val stockItem = backgroundItem as? PosterBackgroundItem.Stock ?: return null
+        val metadata = stockItem.metadata
+        val capabilities = StockProviderCompliancePolicy.forProvider(metadata.provider).capabilities
+        if (isExportOrShare) {
+            if (!capabilities.allowsExportEmbedding) {
+                return "${metadata.provider.displayName} terms do not allow exporting this image into a static PNG file."
+            }
+            if (metadata.provider == StockImageProvider.PEXELS) {
+                val state = _uiState.value
+                val draft = state.draft
+                if (draft != null) {
+                    PexelsCompliancePolicy.validateMeaningfulComposition(draft, state.editorState)
+                        .onFailure { return it.message }
+                }
+            }
+        } else {
+            if (!capabilities.allowsImageByteFetch && !capabilities.requiresHotlinkingForRemoteDisplay) {
+                return "${metadata.provider.displayName} terms do not permit saving this background to a poster."
+            }
+        }
+        if (!capabilities.requiresDownloadTracking && !metadata.requiresDownloadTracking) {
+            return null
+        }
+        if (metadata.isDownloadTracked) {
+            return null
+        }
+        val processor = stockImageProcessingService
+            ?: return "${metadata.provider.displayName} download tracking must occur during confirmed image insertion, not during save or export."
+        return when (val tracking = processor.ensureTrackingForExportOrSave(metadata)) {
+            is StockDownloadTrackingResult.Tracked,
+            is StockDownloadTrackingResult.NotRequired -> null
+            is StockDownloadTrackingResult.NotConfigured -> tracking.reason
+            is StockDownloadTrackingResult.Disabled -> tracking.reason
+            is StockDownloadTrackingResult.ValidationError -> tracking.reason
+            is StockDownloadTrackingResult.Failed -> tracking.safeMessage
+        }
+    }
+
+    private fun resolveExportAttributionText(backgroundItem: PosterBackgroundItem?): String? {
+        val stockItem = backgroundItem as? PosterBackgroundItem.Stock ?: return null
+        val metadata = stockItem.metadata
+        val capabilities = StockProviderCompliancePolicy.forProvider(metadata.provider).capabilities
+        return if (capabilities.requiresAttribution || metadata.shouldRenderVisibleCredit) {
+            metadata.attributionText
+        } else {
+            null
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         saveJob?.cancel()
+        autoDesignGenerationJob?.cancel()
     }
 
     class Factory(
@@ -959,7 +1642,10 @@ class PosterEditorViewModel(
         private val backgroundRepository: BackgroundRepository,
         private val preferencesRepository: PreferencesRepository,
         private val storageManager: PosterStorageManager? = null,
-        private val shareHelper: PosterShareHelper? = null
+        private val shareHelper: PosterShareHelper? = null,
+        private val stockImageProcessingService: StockImageProcessingService? = null,
+        private val autoDesignLayoutEngine: AutoDesignLayoutEngine = LocalAutoDesignLayoutEngine(),
+        private val autoDesignDispatcher: CoroutineDispatcher = Dispatchers.Default
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -971,7 +1657,10 @@ class PosterEditorViewModel(
                 backgroundRepository = backgroundRepository,
                 preferencesRepository = preferencesRepository,
                 storageManager = storageManager,
-                shareHelper = shareHelper
+                shareHelper = shareHelper,
+                stockImageProcessingService = stockImageProcessingService,
+                autoDesignLayoutEngine = autoDesignLayoutEngine,
+                autoDesignDispatcher = autoDesignDispatcher
             ) as T
         }
     }

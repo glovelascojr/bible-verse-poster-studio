@@ -200,7 +200,7 @@
     <string name="themes_delete_confirm">Delete</string>
     <string name="themes_selection_saved_feedback">Selected “%1$s” for your current poster draft.</string>
     <string name="themes_import_success_feedback">Imported “%1$s” to your offline library.</string>
-    <string name="themes_footer_note">All 36 built-in designs work completely offline with zero AI-generated imagery. Attribution-safe Pixabay, Pexels, and Unsplash stock photo adapters will be added in a future phase.</string>
+    <string name="themes_footer_note">All 36 built-in designs work completely offline with zero AI-generated imagery. Attribution-safe Pixabay, Pexels, and Unsplash stock photo browsing is available in Browse Stock when configured.</string>
 
     <!-- My Posters Screen -->
     <string name="library_screen_title">My Posters</string>
@@ -288,7 +288,7 @@
     <string name="settings_default_language_label">Default Verse Language</string>
     <string name="settings_default_ratio_label">Default Poster Aspect Ratio</string>
     <string name="settings_export_title">Export Specifications</string>
-    <string name="settings_export_badge">Active • Phase 5</string>
+    <string name="settings_export_badge">Active • PNG Export</string>
     <string name="settings_export_format_label">Output Format</string>
     <string name="settings_export_format_value">High-Resolution PNG (1080px+)</string>
     <string name="settings_export_quality_label">Render Profile</string>
@@ -297,17 +297,17 @@
     <string name="settings_about_title">About the App</string>
     <string name="settings_about_body">Bible Verse Poster Studio is an offline-first Catholic-inspired workshop for crafting Scripture posters with manual verse entry, curated backgrounds, and zero AI or mandatory cloud accounts.</string>
     <string name="settings_version_label">App Version</string>
-    <string name="settings_version_value">1.0.0 (Phase 5)</string>
+    <string name="settings_version_value">1.0.0</string>
     <string name="settings_package_label">Package ID</string>
 
-    <!-- Stock Background Browser (Phase 6E) -->
+    <!-- Stock Background Browser -->
     <string name="themes_browse_stock_button">Browse Stock</string>
     <string name="themes_browse_stock_subtitle">Search Pixabay, Pexels &amp; Unsplash (when configured)</string>
-    <string name="themes_stock_handoff_banner">Selected “%1$s” (%2$s). Phase 6F will finalize compliant download &amp; poster background use.</string>
+    <string name="themes_stock_handoff_banner">Selected “%1$s” (%2$s). Preparing compliant background for your poster workspace.</string>
 
     <string name="stock_browser_title">Stock Photo Browser</string>
     <string name="stock_browser_subtitle">Search legally sourced photography from Pixabay, Pexels, and Unsplash with full creator attribution.</string>
-    <string name="stock_browser_badge">ATTRIBUTION-SAFE STOCK • PHASE 6E</string>
+    <string name="stock_browser_badge">ATTRIBUTION-SAFE STOCK</string>
     <string name="stock_browser_back_cd">Back to Background Themes</string>
     <string name="stock_search_placeholder">Search sky, cross, olive, dawn…</string>
     <string name="stock_search_clear_cd">Clear stock search</string>
@@ -351,7 +351,61 @@
     <string name="stock_preview_open_profile">Contributor Profile</string>
     <string name="stock_preview_open_source">View on %1$s</string>
     <string name="stock_preview_link_error">No compatible browser app found to open link.</string>
-    <string name="stock_preview_unsplash_notice">Unsplash attribution links include referral tags. Download tracking only runs upon final background confirmation (Phase 6F), not during preview.</string>
+    <string name="stock_preview_unsplash_notice">Unsplash attribution links include referral tags. Download tracking runs only upon confirmed insertion into the editor, and the background displays via direct Unsplash hotlinking without local PNG export.</string>
+    <string name="stock_preview_policy_restriction_notice">Pixabay API terms permit in-app search previews (with 24h response metadata caching), and require server-side image downloading for use beyond search preview. Client-only poster workspace embedding and local PNG export are disabled for Pixabay.</string>
     <string name="stock_preview_handoff_cta">Continue to Use Background</string>
-    <string name="stock_preview_no_permanent_cache_note">Previews use ephemeral memory only. Permanent saving &amp; editor application arrive in Phase 6F.</string>
+    <string name="stock_preview_only_cta">Search Preview Only</string>
+    <string name="stock_preview_no_permanent_cache_note">Previews use ephemeral memory only without cloning stock images into your offline library.</string>
+
+    <!-- Stock Processing & Editor Integration (Phase 6F) -->
+    <string name="create_bg_source_stock">Stock Photo (Attribution)</string>
+    <string name="themes_stock_processing_title">Preparing Stock Background…</string>
+    <string name="themes_stock_processing_body">Validating license compliance and loading “%1$s” from %2$s for your poster workspace…</string>
+    <string name="themes_stock_retry_action">Retry</string>
+    <string name="themes_stock_cancel_action">Cancel</string>
+
+    <string name="editor_stock_attribution_title">Stock Photo Attribution</string>
+    <string name="editor_stock_credit_toggle_label">Show Attribution Credit on Poster</string>
+    <string name="editor_stock_credit_required_note">Visible attribution credit is required by %1$s guidelines.</string>
+    <string name="editor_stock_unavailable_banner">This %1$s background is not currently loaded in temporary memory. Connect to the internet to reload it for preview and export.</string>
+    <string name="editor_stock_reload_button">Reload Background</string>
+    <string name="editor_stock_reloading_label">Reloading…</string>
+
+    <string name="export_stock_attribution_label">Attribution: %1$s</string>
+    <string name="detail_meta_attribution">Attribution</string>
+    <string name="detail_meta_license">License</string>
+
+    <!-- Automatic Poster Design Variation Previews (Phase 7B) -->
+    <string name="editor_open_auto_design_previews_cta">Preview 5 Auto-Design Variations</string>
+    <string name="editor_auto_design_presets_subtitle">Generate and inspect 5 deterministic layout compositions tailored to your verse, background, and aspect ratio.</string>
+    <string name="editor_auto_design_toolbar_cd">Preview 5 automatic design variations</string>
+    <string name="auto_design_preview_title">Auto-Design Previews</string>
+    <string name="auto_design_preview_back_cd">Close variation previews and return to editor</string>
+    <string name="auto_design_preview_retry_cd">Regenerate design variations</string>
+    <string name="auto_design_preview_loading_title">Composing 5 layout variations…</string>
+    <string name="auto_design_preview_loading_body">Measuring Scripture lines, safe margins, contrast palettes, and ornamental clearances locally on your device.</string>
+    <string name="auto_design_preview_partial_banner">%1$d of 5 variations render cleanly (%2$d unavailable to avoid clipping or overlap).</string>
+    <string name="auto_design_preview_failure_title">Unable to generate safe previews</string>
+    <string name="auto_design_preview_retry_button">Retry Generation</string>
+    <string name="auto_design_preview_cancel_button">Back to Editor</string>
+    <string name="auto_design_preview_selected_badge">Selected</string>
+    <string name="auto_design_preview_unavailable_badge">Unavailable</string>
+    <string name="auto_design_preview_unavailable_desc">Skipped to prevent text clipping, overlap, or frame interference.</string>
+    <string name="auto_design_preview_verified_badge">Render-Verified Layout</string>
+    <string name="auto_design_preview_exact_verse_preserved">Exact Scripture &amp; metadata preserved verbatim</string>
+    <string name="auto_design_preview_inspecting_footer">Inspecting: %1$s • Your current editor design remains unchanged</string>
+    <string name="auto_design_preview_select_prompt">Tap any available layout below to inspect it at full aspect ratio.</string>
+    <string name="auto_design_preview_phase_note">Offline local layout engine • Exact Scripture &amp; background remain preserved</string>
+
+    <!-- Apply Selected Automatic Design Variation (Phase 7C) -->
+    <string name="auto_design_preview_apply_cta">Apply Selected Design</string>
+    <string name="auto_design_preview_select_to_apply_hint">Select one of the 5 variations above to enable Apply</string>
+    <string name="auto_design_preview_selected_for_apply">Selected: %1$s</string>
+    <string name="auto_design_apply_confirm_title">Apply “%1$s”?</string>
+    <string name="auto_design_apply_confirm_body">This replaces your current typography, text positions, contrast effects, and decorative elements with “%1$s”. Your exact Bible verse text, reference, reflection, signature, aspect ratio, and background stay preserved, and you can undo in one step.</string>
+    <string name="auto_design_apply_confirm_action">Apply Design</string>
+    <string name="editor_auto_design_applied_banner">Applied “%1$s” layout design</string>
+    <string name="auto_design_apply_error_no_selection">Select one of the 5 available variations before applying.</string>
+    <string name="auto_design_apply_error_unavailable">“%1$s” is unavailable for this poster and cannot be applied.</string>
+    <string name="auto_design_apply_error_stale">Your poster draft or background changed since these previews were composed. Tap Retry to refresh them.</string>
 </resources>

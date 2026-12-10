@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -50,6 +51,24 @@ fun PosterBackgroundSurface(
                 value = BackgroundBitmapCache.loadSampled(targetPath, maxEdge)
             }
             val loaded = bitmapState.value
+            if (loaded != null) {
+                Image(
+                    bitmap = loaded,
+                    contentDescription = item.displayName,
+                    contentScale = ContentScale.Crop,
+                    modifier = modifier
+                )
+            } else {
+                Box(
+                    modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                )
+            }
+        }
+        is PosterBackgroundItem.Stock -> {
+            val maxEdge = if (useThumbnailForImported) 360 else 1080
+            val loaded = remember(item.metadata.stableId, maxEdge) {
+                BackgroundBitmapCache.getCachedStockImageBitmap(item.metadata.stableId, maxEdge)
+            }
             if (loaded != null) {
                 Image(
                     bitmap = loaded,

@@ -122,5 +122,8 @@ interface StockBackgroundProvider {
 
     suspend fun prepareDownload(request: StockImageDownloadRequest): StockDownloadPreparationResult
 
-    suspend fun trackDownloadIfRequired(image: StockImage): StockDownloadTrackingResult
+    suspend fun trackDownloadIfRequired(
+        image: StockImage,
+        qualifyingActionId: String? = null
+    ): StockDownloadTrackingResult
 }

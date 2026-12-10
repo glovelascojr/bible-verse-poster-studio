@@ -1,9 +1,37 @@
 package com.catholicstudio.bibleverseposter.domain.stock
 
+import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
+import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
 import com.catholicstudio.bibleverseposter.domain.model.StockImage
 import com.catholicstudio.bibleverseposter.domain.model.StockImageAttribution
 import com.catholicstudio.bibleverseposter.domain.model.StockImageLicenseInfo
 import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
+import com.catholicstudio.bibleverseposter.domain.model.TextBlockConfig
+
+/**
+ * Explicit capability and licensing boundaries for a stock image provider.
+ * Each of the 8 compliance permissions is represented explicitly and independently
+ * rather than inferred from any other permission.
+ */
+data class StockProviderCapabilities(
+    val provider: StockImageProvider,
+    val allowsRemotePreview: Boolean,
+    val allowsImageByteFetch: Boolean,
+    val allowsTemporaryProcessing: Boolean,
+    val allowsBoundedMemoryCache: Boolean,
+    val allowsTemporaryDiskStorage: Boolean,
+    val allowsPermanentByteStorageInOfflineLibrary: Boolean,
+    val allowsExportEmbedding: Boolean,
+    val requiresAttribution: Boolean,
+    val requiresVisibleExportCredit: Boolean,
+    val allowsUserToHideExportCredit: Boolean,
+    val requiresDownloadTracking: Boolean,
+    val requiresHotlinkingForRemoteDisplay: Boolean,
+    val allowsPermanentHotlinking: Boolean,
+    val allowsStandaloneRedistribution: Boolean,
+    val maxTempRetentionMs: Long,
+    val usageSummary: String
+)
 
 /**
  * Provider-specific compliance contract.
@@ -16,10 +44,19 @@ interface StockProviderCompliancePolicy {
     val requiresDownloadTracking: Boolean
     val allowsStandaloneRedistribution: Boolean
     val allowsPermanentHotlinking: Boolean
+    val capabilities: StockProviderCapabilities
 
     fun defaultLicenseInfo(): StockImageLicenseInfo
     fun formatAttribution(attribution: StockImageAttribution): String
     fun validateCompliance(image: StockImage): Result<Unit>
+
+    companion object {
+        fun forProvider(provider: StockImageProvider): StockProviderCompliancePolicy = when (provider) {
+            StockImageProvider.PIXABAY -> PixabayCompliancePolicy
+            StockImageProvider.PEXELS -> PexelsCompliancePolicy
+            StockImageProvider.UNSPLASH -> UnsplashCompliancePolicy
+        }
+    }
 }
 
 object PixabayCompliancePolicy : StockProviderCompliancePolicy {
@@ -30,6 +67,26 @@ object PixabayCompliancePolicy : StockProviderCompliancePolicy {
     override val allowsStandaloneRedistribution: Boolean = false
     override val allowsPermanentHotlinking: Boolean = false
 
+    override val capabilities: StockProviderCapabilities = StockProviderCapabilities(
+        provider = StockImageProvider.PIXABAY,
+        allowsRemotePreview = true,
+        allowsImageByteFetch = false,
+        allowsTemporaryProcessing = false,
+        allowsBoundedMemoryCache = false,
+        allowsTemporaryDiskStorage = false,
+        allowsPermanentByteStorageInOfflineLibrary = false,
+        allowsExportEmbedding = false,
+        requiresAttribution = true,
+        requiresVisibleExportCredit = false,
+        allowsUserToHideExportCredit = true,
+        requiresDownloadTracking = false,
+        requiresHotlinkingForRemoteDisplay = false,
+        allowsPermanentHotlinking = false,
+        allowsStandaloneRedistribution = false,
+        maxTempRetentionMs = 0L,
+        usageSummary = "Pixabay API Terms: search-result preview with 24h API response metadata caching is allowed; client-side image byte fetching, local disk/memory storage, permanent hotlinking, and local PNG export are disabled because Pixabay API docs require server-side download for intended use beyond search preview."
+    )
+
     override fun defaultLicenseInfo(): StockImageLicenseInfo = StockImageLicenseInfo(
         provider = StockImageProvider.PIXABAY,
         licenseName = "Pixabay Content License",
@@ -37,10 +94,10 @@ object PixabayCompliancePolicy : StockProviderCompliancePolicy {
         requiresAttribution = true,
         allowsCommercialUse = true,
         allowsStandaloneRedistribution = false,
-        allowsOfflinePosterWorkspaceUse = true,
+        allowsOfflinePosterWorkspaceUse = false,
         requiresDownloadTracking = false,
         attributionNotice = "Credit the Pixabay creator and source page where displayed.",
-        complianceNotes = "Do not permanently hotlink preview URLs or redistribute/resell unmodified stock images standalone. Download into user's local poster workspace only for poster composition."
+        complianceNotes = "API docs require 24-hour caching of search responses and forbid permanent hotlinking or client-only reuse beyond search previews without server-side image downloading."
     )
 
     override fun formatAttribution(attribution: StockImageAttribution): String {
@@ -78,6 +135,26 @@ object PexelsCompliancePolicy : StockProviderCompliancePolicy {
     override val allowsStandaloneRedistribution: Boolean = false
     override val allowsPermanentHotlinking: Boolean = false
 
+    override val capabilities: StockProviderCapabilities = StockProviderCapabilities(
+        provider = StockImageProvider.PEXELS,
+        allowsRemotePreview = true,
+        allowsImageByteFetch = true,
+        allowsTemporaryProcessing = true,
+        allowsBoundedMemoryCache = true,
+        allowsTemporaryDiskStorage = false,
+        allowsPermanentByteStorageInOfflineLibrary = false,
+        allowsExportEmbedding = true,
+        requiresAttribution = true,
+        requiresVisibleExportCredit = true,
+        allowsUserToHideExportCredit = false,
+        requiresDownloadTracking = false,
+        requiresHotlinkingForRemoteDisplay = false,
+        allowsPermanentHotlinking = false,
+        allowsStandaloneRedistribution = false,
+        maxTempRetentionMs = 0L,
+        usageSummary = "Pexels License & API Terms: transformative Scripture poster composition and flattened PNG export with visible photographer & Pexels credit are allowed; memory-only processing (no 24h raw disk caching), no offline stock archiving, and no standalone/unmodified photo export."
+    )
+
     override fun defaultLicenseInfo(): StockImageLicenseInfo = StockImageLicenseInfo(
         provider = StockImageProvider.PEXELS,
         licenseName = "Pexels License",
@@ -88,7 +165,7 @@ object PexelsCompliancePolicy : StockProviderCompliancePolicy {
         allowsOfflinePosterWorkspaceUse = true,
         requiresDownloadTracking = false,
         attributionNotice = "Always credit the photographer and Pexels when using Pexels photography.",
-        complianceNotes = "Respect Pexels API rate limits and quota headers; do not redistribute unmodified photos as standalone wallpapers or stock packs."
+        complianceNotes = "Pexels photos may only be exported as part of an original Scripture poster composition with visible photographer & Pexels attribution—never as standalone or unmodified photos and never cached raw to disk."
     )
 
     override fun formatAttribution(attribution: StockImageAttribution): String {
@@ -116,6 +193,24 @@ object PexelsCompliancePolicy : StockProviderCompliancePolicy {
             }
         }
     }
+
+    fun validateMeaningfulComposition(
+        draft: PosterDraft,
+        editorState: PosterEditorState
+    ): Result<Unit> = runCatching {
+        require(draft.verseText.isNotBlank()) {
+            "Pexels Terms prohibit standalone or unmodified photo export. Include non-blank Bible verse text in the poster composition."
+        }
+        require(editorState.verseBlock.opacity >= TextBlockConfig.MIN_OPACITY) {
+            "Pexels Terms require visible Scripture text overlay in exported compositions."
+        }
+        val metadata = editorState.stockBackground
+        if (metadata != null && metadata.provider == StockImageProvider.PEXELS) {
+            require(metadata.shouldRenderVisibleCredit) {
+                "Pexels API guidelines require visible photographer and Pexels credit on exported compositions."
+            }
+        }
+    }
 }
 
 object UnsplashCompliancePolicy : StockProviderCompliancePolicy {
@@ -131,6 +226,26 @@ object UnsplashCompliancePolicy : StockProviderCompliancePolicy {
     override val allowsStandaloneRedistribution: Boolean = false
     override val allowsPermanentHotlinking: Boolean = false
 
+    override val capabilities: StockProviderCapabilities = StockProviderCapabilities(
+        provider = StockImageProvider.UNSPLASH,
+        allowsRemotePreview = true,
+        allowsImageByteFetch = false,
+        allowsTemporaryProcessing = false,
+        allowsBoundedMemoryCache = false,
+        allowsTemporaryDiskStorage = false,
+        allowsPermanentByteStorageInOfflineLibrary = false,
+        allowsExportEmbedding = false,
+        requiresAttribution = true,
+        requiresVisibleExportCredit = true,
+        allowsUserToHideExportCredit = false,
+        requiresDownloadTracking = true,
+        requiresHotlinkingForRemoteDisplay = true,
+        allowsPermanentHotlinking = false,
+        allowsStandaloneRedistribution = false,
+        maxTempRetentionMs = 0L,
+        usageSummary = "Unsplash API Guidelines: remote display via original Unsplash photo.urls CDN hotlinks only, mandatory photographer & Unsplash UTM attribution, and download_location event triggering strictly on confirmed photo use. Client byte fetching, disk caching, and static PNG export are disabled."
+    )
+
     override fun defaultLicenseInfo(): StockImageLicenseInfo = StockImageLicenseInfo(
         provider = StockImageProvider.UNSPLASH,
         licenseName = "Unsplash License",
@@ -138,10 +253,10 @@ object UnsplashCompliancePolicy : StockProviderCompliancePolicy {
         requiresAttribution = true,
         allowsCommercialUse = true,
         allowsStandaloneRedistribution = false,
-        allowsOfflinePosterWorkspaceUse = true,
+        allowsOfflinePosterWorkspaceUse = false,
         requiresDownloadTracking = true,
         attributionNotice = "Credit the photographer with profile attribution and link to Unsplash.",
-        complianceNotes = "Unsplash API guidelines require triggering the download_location tracking endpoint when a user selects or downloads an image. Fetching an image CDN URL is never a substitute for download tracking."
+        complianceNotes = "Unsplash API guidelines require hotlinking directly from photo.urls and triggering download_location on confirmed insertion/use—never locally hosting bytes or exporting static PNG copies."
     )
 
     override fun formatAttribution(attribution: StockImageAttribution): String {
@@ -164,7 +279,17 @@ object UnsplashCompliancePolicy : StockProviderCompliancePolicy {
             "Unsplash images cannot be marked for standalone redistribution."
         }
         require(StockUrlValidator.isAllowedHost(image.previewUrl, allowedHostSuffixes)) {
-            "Unsplash previewUrl host is not in Unsplash allowlist."
+            "Unsplash previewUrl host is not in Unsplash hotlink allowlist."
+        }
+        image.regularUrl?.let { url ->
+            require(StockUrlValidator.isAllowedHost(url, allowedHostSuffixes)) {
+                "Unsplash regularUrl host is not in Unsplash hotlink allowlist."
+            }
+        }
+        image.downloadUrl?.let { url ->
+            require(StockUrlValidator.isAllowedHost(url, allowedHostSuffixes)) {
+                "Unsplash downloadUrl host is not in Unsplash hotlink allowlist."
+            }
         }
         val trackingUrl = image.downloadTrackingToken
         require(!trackingUrl.isNullOrBlank() && StockUrlValidator.isAllowedHost(trackingUrl, allowedHostSuffixes)) {
@@ -176,3 +301,4 @@ object UnsplashCompliancePolicy : StockProviderCompliancePolicy {
         }
     }
 }
+

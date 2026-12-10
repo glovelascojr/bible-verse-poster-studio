@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+import java.util.UUID
+
 /**
  * Typed handoff payload produced by Phase 6E Stock Background Browser when the user
  * chooses "Continue to Use Background". Preserves all provider attribution, license
@@ -18,7 +20,8 @@ data class StockImageSelectionHandoff(
     val requiresDownloadTracking: Boolean,
     val downloadTrackingEndpoint: String?,
     val attributionText: String,
-    val selectedAtEpochMs: Long = System.currentTimeMillis()
+    val selectedAtEpochMs: Long = System.currentTimeMillis(),
+    val selectionActionId: String = UUID.randomUUID().toString()
 )
 
 /**

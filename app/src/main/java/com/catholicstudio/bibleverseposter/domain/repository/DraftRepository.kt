@@ -3,6 +3,7 @@ package com.catholicstudio.bibleverseposter.domain.repository
 import com.catholicstudio.bibleverseposter.domain.model.BackgroundSourceType
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
+import com.catholicstudio.bibleverseposter.domain.model.StockPosterBackgroundMetadata
 import kotlinx.coroutines.flow.Flow
 
 interface DraftRepository {
@@ -13,6 +14,10 @@ interface DraftRepository {
     suspend fun updateSelectedBackground(
         backgroundId: String,
         sourceType: BackgroundSourceType,
+        defaultLanguage: String = "English"
+    ): Result<PosterDraft>
+    suspend fun applyStockBackground(
+        metadata: StockPosterBackgroundMetadata,
         defaultLanguage: String = "English"
     ): Result<PosterDraft>
     suspend fun updateEditorState(
