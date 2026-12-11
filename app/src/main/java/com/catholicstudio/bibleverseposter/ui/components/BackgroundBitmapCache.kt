@@ -1,5 +1,6 @@
 package com.catholicstudio.bibleverseposter.ui.components
 
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -7,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.catholicstudio.bibleverseposter.data.local.backgrounds.ImportedBackgroundStorageManager
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,8 +21,9 @@ data class ValidatedStockBitmapResult(
 )
 
 object BackgroundBitmapCache {
-    // Bounded memory cache optimized for 4GB RAM devices (~24MB ceiling for previews/active stock assets)
-    private const val CACHE_MAX_KB = 24 * 1024
+    // Bounded memory cache optimized for 4GB RAM devices (~12.5% of VM heap, capped at 24MB)
+    private const val MIN_CACHE_KB = 8 * 1024
+    private const val MAX_CACHE_CEILING_KB = 24 * 1024
     const val MIN_STOCK_DIMENSION_PX = 64
     const val MAX_STOCK_DIMENSION_PX = 8192
     const val MAX_STOCK_SAMPLED_EDGE_PX = 2048
@@ -37,11 +40,69 @@ object BackgroundBitmapCache {
         val sizeKb: Int
     )
 
-    private val cache = object : LruCache<String, CachedBitmapEntry>(CACHE_MAX_KB) {
+    private data class KeyMetadata(
+        val key: String,
+        val filePathPrefix: String?,
+        val stockStableId: String?,
+        val targetEdgePx: Int
+    )
+
+    private val computedMaxCacheKb: Int = computeHeapAwareCacheMaxKb()
+    private val keyIndex = ConcurrentHashMap<String, KeyMetadata>()
+
+    private val cache = object : LruCache<String, CachedBitmapEntry>(computedMaxCacheKb) {
         override fun sizeOf(key: String, value: CachedBitmapEntry): Int = value.sizeKb
+
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: CachedBitmapEntry?,
+            newValue: CachedBitmapEntry?
+        ) {
+            if (evicted || newValue == null) {
+                keyIndex.remove(key)
+            }
+        }
     }
 
-    private fun putEntry(key: String, imageBitmap: ImageBitmap): ImageBitmap {
+    private fun computeHeapAwareCacheMaxKb(): Int {
+        val heapKb = (Runtime.getRuntime().maxMemory() / 1024L).coerceAtLeast(MIN_CACHE_KB.toLong())
+        return (heapKb / 8L).toInt().coerceIn(MIN_CACHE_KB, MAX_CACHE_CEILING_KB)
+    }
+
+    fun maxSizeKb(): Int = cache.maxSize()
+
+    fun currentSizeKb(): Int = cache.size()
+
+    fun entryCount(): Int = keyIndex.size
+
+    fun trimMemory(level: Int) {
+        @Suppress("DEPRECATION")
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                clearAll()
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                cache.trimToSize(cache.maxSize() / 2)
+            }
+        }
+    }
+
+    fun clearAll() {
+        cache.evictAll()
+        keyIndex.clear()
+    }
+
+    private fun putEntry(
+        key: String,
+        imageBitmap: ImageBitmap,
+        filePathPrefix: String? = null,
+        stockStableId: String? = null,
+        targetEdgePx: Int = 0
+    ): ImageBitmap {
         val androidBmp = imageBitmap.asAndroidBitmap()
         val bytes = if (!androidBmp.isRecycled) {
             androidBmp.allocationByteCount
@@ -49,14 +110,25 @@ object BackgroundBitmapCache {
             imageBitmap.width * imageBitmap.height * 4
         }
         val sizeKb = maxOf(1, bytes / 1024)
+        keyIndex[key] = KeyMetadata(
+            key = key,
+            filePathPrefix = filePathPrefix,
+            stockStableId = stockStableId,
+            targetEdgePx = targetEdgePx
+        )
         cache.put(key, CachedBitmapEntry(imageBitmap = imageBitmap, sizeKb = sizeKb))
         return imageBitmap
     }
 
     private fun getAlive(key: String): ImageBitmap? {
-        val entry = cache.get(key) ?: return null
+        val entry = cache.get(key)
+        if (entry == null) {
+            keyIndex.remove(key)
+            return null
+        }
         if (entry.imageBitmap.asAndroidBitmap().isRecycled) {
             cache.remove(key)
+            keyIndex.remove(key)
             return null
         }
         return entry.imageBitmap
@@ -70,14 +142,24 @@ object BackgroundBitmapCache {
             getAlive(key)?.let { return@withContext it }
             val decoded = ImportedBackgroundStorageManager.decodeSampledBitmap(filePath, maxEdgePx)
                 ?: return@withContext null
-            putEntry(key, decoded.asImageBitmap())
+            putEntry(
+                key = key,
+                imageBitmap = decoded.asImageBitmap(),
+                filePathPrefix = filePath,
+                targetEdgePx = maxEdgePx
+            )
         }
     }
 
     fun evictByPathPrefix(filePath: String) {
-        cache.snapshot().keys
-            .filter { it.startsWith("$filePath#") }
-            .forEach { cache.remove(it) }
+        val prefix = "$filePath#"
+        val keysToRemove = keyIndex.values
+            .filter { it.filePathPrefix == filePath || it.key.startsWith(prefix) }
+            .map { it.key }
+        keysToRemove.forEach { key ->
+            cache.remove(key)
+            keyIndex.remove(key)
+        }
     }
 
     fun sniffImageMimeFromMagicBytes(bytes: ByteArray): String? {
@@ -190,7 +272,12 @@ object BackgroundBitmapCache {
     ): ImageBitmap {
         val cappedEdge = maxEdgePx.coerceIn(256, MAX_STOCK_SAMPLED_EDGE_PX)
         val key = stockCacheKey(stableId, cappedEdge)
-        return putEntry(key, bitmap.asImageBitmap())
+        return putEntry(
+            key = key,
+            imageBitmap = bitmap.asImageBitmap(),
+            stockStableId = stableId,
+            targetEdgePx = cappedEdge
+        )
     }
 
     fun getCachedStockImageBitmap(
@@ -204,24 +291,22 @@ object BackgroundBitmapCache {
         }
         exactKey?.let { key -> getAlive(key)?.let { return it } }
 
-        val prefix = "stock:$stableId#"
-        val matchingEntry = cache.snapshot()
-            .filterKeys { it.startsWith(prefix) }
-            .mapNotNull { (key, entry) ->
-                val bmp = entry.imageBitmap
-                if (bmp.asAndroidBitmap().isRecycled) {
-                    null
-                } else {
-                    val cachedTargetEdge = key.substringAfterLast('#').toIntOrNull() ?: 0
-                    Triple(bmp, maxOf(bmp.width, bmp.height), cachedTargetEdge)
+        var bestBitmap: ImageBitmap? = null
+        var bestScore = -1
+        for (meta in keyIndex.values) {
+            if (meta.stockStableId != stableId) continue
+            val bmp = getAlive(meta.key) ?: continue
+            val actualEdge = maxOf(bmp.width, bmp.height)
+            val targetEdge = meta.targetEdgePx
+            if (actualEdge >= minPreferredEdgePx || targetEdge >= minPreferredEdgePx) {
+                val score = maxOf(actualEdge, targetEdge)
+                if (score > bestScore) {
+                    bestScore = score
+                    bestBitmap = bmp
                 }
             }
-            .filter { (_, actualEdge, targetEdge) ->
-                actualEdge >= minPreferredEdgePx || targetEdge >= minPreferredEdgePx
-            }
-            .maxByOrNull { (_, actualEdge, targetEdge) -> maxOf(actualEdge, targetEdge) }
-
-        return matchingEntry?.first
+        }
+        return bestBitmap
     }
 
     fun getCachedStockAndroidBitmapCopy(
@@ -252,16 +337,23 @@ object BackgroundBitmapCache {
     }
 
     fun evictStock(stableId: String) {
-        val prefix = "stock:$stableId#"
-        cache.snapshot().keys
-            .filter { it.startsWith(prefix) }
-            .forEach { cache.remove(it) }
+        val keys = keyIndex.values
+            .filter { it.stockStableId == stableId }
+            .map { it.key }
+        keys.forEach { key ->
+            cache.remove(key)
+            keyIndex.remove(key)
+        }
     }
 
     fun clearStockEntries() {
-        cache.snapshot().keys
-            .filter { it.startsWith("stock:") }
-            .forEach { cache.remove(it) }
+        val keys = keyIndex.values
+            .filter { it.stockStableId != null }
+            .map { it.key }
+        keys.forEach { key ->
+            cache.remove(key)
+            keyIndex.remove(key)
+        }
     }
 
     private fun stockCacheKey(stableId: String, maxEdgePx: Int): String =

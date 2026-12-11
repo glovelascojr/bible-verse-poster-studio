@@ -12,6 +12,7 @@ import com.catholicstudio.bibleverseposter.domain.model.ImportedBackground
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundUsageCheck
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -22,8 +23,18 @@ class LocalBackgroundRepository(
     private val importedBackgroundDao: ImportedBackgroundDao,
     private val posterDraftDao: PosterDraftDao,
     private val posterDao: PosterDao,
-    private val storageManager: ImportedBackgroundStorageManager
+    private val storageManager: ImportedBackgroundStorageManager,
+    private val ioDispatcher: CoroutineDispatcher? = null
 ) : BackgroundRepository {
+
+    private suspend inline fun <T> runOnIo(crossinline block: suspend () -> T): T {
+        val dispatcher = ioDispatcher
+        return if (dispatcher != null) {
+            withContext(dispatcher) { block() }
+        } else {
+            block()
+        }
+    }
 
     override fun getBuiltInBackgrounds(): List<BuiltInBackgroundDesign> {
         return BuiltInBackgroundCatalog.all
@@ -40,17 +51,19 @@ class LocalBackgroundRepository(
         BuiltInBackgroundCatalog.findById(id)?.let {
             return PosterBackgroundItem.BuiltIn(it)
         }
-        return runCatching {
-            importedBackgroundDao.getImportedBackgroundById(id)?.toDomain()?.let {
-                PosterBackgroundItem.Imported(it)
-            }
-        }.getOrNull()
+        return runOnIo {
+            runCatching {
+                importedBackgroundDao.getImportedBackgroundById(id)?.toDomain()?.let {
+                    PosterBackgroundItem.Imported(it)
+                }
+            }.getOrNull()
+        }
     }
 
     override suspend fun importFromGalleryUri(
         uri: Uri,
         suggestedName: String?
-    ): Result<ImportedBackground> = withContext(Dispatchers.IO) {
+    ): Result<ImportedBackground> = withContext(ioDispatcher ?: Dispatchers.IO) {
         runCatching {
             val imported = storageManager.importFromUri(uri, suggestedName)
             importedBackgroundDao.upsertImportedBackground(imported.toEntity())
@@ -59,26 +72,30 @@ class LocalBackgroundRepository(
     }
 
     override suspend fun renameImportedBackground(id: String, newName: String): Result<Unit> {
-        return runCatching {
-            val trimmed = newName.trim()
-            require(trimmed.isNotEmpty()) { "Background name cannot be empty." }
-            importedBackgroundDao.renameImportedBackground(id, trimmed)
+        return runOnIo {
+            runCatching {
+                val trimmed = newName.trim()
+                require(trimmed.isNotEmpty()) { "Background name cannot be empty." }
+                importedBackgroundDao.renameImportedBackground(id, trimmed)
+            }
         }
     }
 
     override suspend fun checkImportedBackgroundUsage(id: String): Result<BackgroundUsageCheck> {
-        return runCatching {
-            val draftCount = posterDraftDao.countDraftsReferencingBackground(id)
-            val posterCount = posterDao.countPostersReferencingBackground(id)
-            BackgroundUsageCheck(
-                draftCount = draftCount,
-                savedPosterCount = posterCount
-            )
+        return runOnIo {
+            runCatching {
+                val draftCount = posterDraftDao.countDraftsReferencingBackground(id)
+                val posterCount = posterDao.countPostersReferencingBackground(id)
+                BackgroundUsageCheck(
+                    draftCount = draftCount,
+                    savedPosterCount = posterCount
+                )
+            }
         }
     }
 
     override suspend fun deleteImportedBackground(id: String): Result<Unit> =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher ?: Dispatchers.IO) {
             runCatching {
                 val existing = importedBackgroundDao.getImportedBackgroundById(id)
                 posterDraftDao.clearBackgroundFromDrafts(id)

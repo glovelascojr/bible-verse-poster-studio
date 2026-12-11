@@ -50,9 +50,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,7 +114,8 @@ fun MyPostersScreen(
         ) {
             item(
                 key = "header",
-                span = { GridItemSpan(maxLineSpan) }
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "header"
             ) {
                 StudioSectionHeader(
                     title = stringResource(R.string.library_screen_title),
@@ -126,7 +127,8 @@ fun MyPostersScreen(
             if (uiState.feedbackMessage != null) {
                 item(
                     key = "feedback_banner",
-                    span = { GridItemSpan(maxLineSpan) }
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "feedback_banner"
                 ) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -159,7 +161,8 @@ fun MyPostersScreen(
 
             item(
                 key = "search_bar",
-                span = { GridItemSpan(maxLineSpan) }
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "search_bar"
             ) {
                 OutlinedTextField(
                     value = uiState.searchQuery,
@@ -194,7 +197,8 @@ fun MyPostersScreen(
 
             item(
                 key = "filters_and_sort",
-                span = { GridItemSpan(maxLineSpan) }
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "filters_and_sort"
             ) {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -265,7 +269,8 @@ fun MyPostersScreen(
             if (uiState.visiblePosters.isEmpty()) {
                 item(
                     key = "empty_state",
-                    span = { GridItemSpan(maxLineSpan) }
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "empty_state"
                 ) {
                     LibraryEmptyStateCard(
                         isFilteredEmpty = isFilterActive && uiState.totalPosterCount > 0,
@@ -275,7 +280,8 @@ fun MyPostersScreen(
             } else {
                 items(
                     items = uiState.visiblePosters,
-                    key = { it.id }
+                    key = { it.id },
+                    contentType = { "poster_card" }
                 ) { poster ->
                     PosterThumbnailCard(
                         poster = poster,
@@ -434,12 +440,11 @@ private fun PosterThumbnailCard(
     onDeleteClick: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    var thumbnailBitmap by remember(poster.thumbnailPath) {
-        mutableStateOf<ImageBitmap?>(null)
-    }
-
-    LaunchedEffect(poster.thumbnailPath) {
-        thumbnailBitmap = poster.thumbnailPath
+    val thumbnailBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = poster.thumbnailPath
+    ) {
+        value = poster.thumbnailPath
             ?.takeIf { it.isNotBlank() }
             ?.let { BackgroundBitmapCache.loadSampled(it, 360) }
     }

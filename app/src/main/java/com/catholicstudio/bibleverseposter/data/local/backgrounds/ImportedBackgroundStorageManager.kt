@@ -127,8 +127,19 @@ class ImportedBackgroundStorageManager(
     }
 
     fun deleteStoredFiles(filePath: String, thumbnailPath: String) {
-        runCatching { File(filePath).delete() }
-        runCatching { File(thumbnailPath).delete() }
+        deleteIfConfinedToDir(filePath, backgroundsDir)
+        deleteIfConfinedToDir(thumbnailPath, thumbnailsDir)
+    }
+
+    private fun deleteIfConfinedToDir(path: String, allowedDir: File) {
+        if (path.isBlank()) return
+        runCatching {
+            val baseCanonical = allowedDir.canonicalPath
+            val target = File(path).canonicalFile
+            if (target.path.startsWith("$baseCanonical${File.separator}") && target.exists()) {
+                target.delete()
+            }
+        }
     }
 
     private fun copyStreamWithLimit(input: InputStream, dest: File, maxBytes: Long) {

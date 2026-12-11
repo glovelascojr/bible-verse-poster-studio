@@ -9,6 +9,7 @@ import com.catholicstudio.bibleverseposter.domain.model.BackupExportProgress
 import com.catholicstudio.bibleverseposter.domain.model.BackupExportResult
 import com.catholicstudio.bibleverseposter.domain.model.BackupInspectionPreview
 import com.catholicstudio.bibleverseposter.domain.model.BackupInspectionProgress
+import com.catholicstudio.bibleverseposter.domain.model.BackupLocalSummary
 import com.catholicstudio.bibleverseposter.domain.model.RestoreConfirmationRequest
 import com.catholicstudio.bibleverseposter.domain.model.RestorePreview
 import com.catholicstudio.bibleverseposter.domain.model.RestoreProgress
@@ -17,6 +18,7 @@ import com.catholicstudio.bibleverseposter.domain.model.RestoreRecoveryResult
 import com.catholicstudio.bibleverseposter.domain.model.RestoreResult
 import com.catholicstudio.bibleverseposter.domain.repository.BackupRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +41,19 @@ class LocalBackupRepository internal constructor(
 
     private val _restoreProgress = MutableStateFlow<RestoreProgress?>(null)
     override val restoreProgress: StateFlow<RestoreProgress?> = _restoreProgress.asStateFlow()
+
+    override fun observeLocalBackupSummary(): Flow<BackupLocalSummary> =
+        exporter.observeLocalBackupSummary()
+
+    override suspend fun collectLocalBackupSummary(): Result<BackupLocalSummary> {
+        return try {
+            Result.success(exporter.collectLocalBackupSummary())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
 
     override suspend fun createBackupToUri(
         destinationUri: Uri?,

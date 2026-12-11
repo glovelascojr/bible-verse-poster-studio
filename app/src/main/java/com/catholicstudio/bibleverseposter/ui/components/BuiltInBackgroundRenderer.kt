@@ -93,23 +93,41 @@ fun BuiltInBackgroundPreview(
     val primary = Color(design.primaryColorHex)
     val secondary = Color(design.secondaryColorHex)
     val accent = Color(design.accentColorHex)
+    val backgroundBrush = remember(design.primaryColorHex, design.secondaryColorHex) {
+        Brush.linearGradient(colors = listOf(primary, secondary))
+    }
+    val reusablePath = remember { Path() }
 
     Box(
-        modifier = modifier.background(
-            Brush.linearGradient(colors = listOf(primary, secondary))
-        )
+        modifier = modifier.background(backgroundBrush)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawMotif(design.motif, accent, primary, secondary)
+            drawMotif(design.motif, accent, primary, secondary, reusablePath)
         }
     }
 }
+
+private val DAWN_SUNBEAM_SPREADS = floatArrayOf(-0.45f, -0.25f, -0.08f, 0.08f, 0.25f, 0.45f)
+private val CONCENTRIC_GLORY_FACTORS = floatArrayOf(0.14f, 0.26f, 0.38f, 0.50f)
+private val CELESTIAL_SHAFT_X = floatArrayOf(0.15f, 0.38f, 0.62f)
+private val STARLIGHT_COORDS_X = floatArrayOf(0.18f, 0.78f, 0.34f, 0.66f, 0.22f, 0.82f)
+private val STARLIGHT_COORDS_Y = floatArrayOf(0.22f, 0.18f, 0.35f, 0.42f, 0.68f, 0.74f)
+private val ASCENDING_RAY_SPREADS = floatArrayOf(-0.4f, -0.2f, 0f, 0.2f, 0.4f)
+private val OLIVE_LEAF_X = floatArrayOf(0.32f, 0.46f, 0.60f)
+private val OLIVE_LEAF_Y = floatArrayOf(0.64f, 0.46f, 0.30f)
+private val WHEAT_X_POSITIONS = floatArrayOf(0.28f, 0.48f, 0.68f)
+private val LAVENDER_X_POSITIONS = floatArrayOf(0.22f, 0.78f)
+private val WATER_RIPPLE_Y = floatArrayOf(0.58f, 0.68f, 0.78f)
+private val COASTAL_WAVE_Y = floatArrayOf(0.58f, 0.70f, 0.82f)
+private val CLOISTER_ARCH_X = floatArrayOf(0.11f, 0.38f, 0.65f)
+private val GOTHIC_LANCET_X = floatArrayOf(0.22f, 0.56f)
 
 private fun DrawScope.drawMotif(
     motif: BuiltInMotif,
     accent: Color,
     primary: Color,
-    secondary: Color
+    secondary: Color,
+    path: Path
 ) {
     val w = size.width
     val h = size.height
@@ -139,13 +157,12 @@ private fun DrawScope.drawMotif(
             drawCornerDots(w, h, m * 0.025f, accent.copy(alpha = 0.45f))
         }
         BuiltInMotif.GOTHIC_ARCH_VIGNETTE -> {
-            val arch = Path().apply {
-                moveTo(w * 0.14f, h * 0.88f)
-                lineTo(w * 0.14f, h * 0.42f)
-                quadraticTo(w * 0.5f, h * 0.06f, w * 0.86f, h * 0.42f)
-                lineTo(w * 0.86f, h * 0.88f)
-            }
-            drawPath(arch, accent.copy(alpha = 0.42f), style = medium)
+            path.reset()
+            path.moveTo(w * 0.14f, h * 0.88f)
+            path.lineTo(w * 0.14f, h * 0.42f)
+            path.quadraticTo(w * 0.5f, h * 0.06f, w * 0.86f, h * 0.42f)
+            path.lineTo(w * 0.86f, h * 0.88f)
+            drawPath(path, accent.copy(alpha = 0.42f), style = medium)
         }
         BuiltInMotif.CHI_RHO_LINEN -> {
             // Subtle weave lines + Chi-Rho emblem
@@ -170,26 +187,25 @@ private fun DrawScope.drawMotif(
         BuiltInMotif.DAWN_SUNBEAMS -> {
             val sun = Offset(w * 0.5f, h * 0.14f)
             drawCircle(accent.copy(alpha = 0.22f), m * 0.22f, sun)
-            listOf(-0.45f, -0.25f, -0.08f, 0.08f, 0.25f, 0.45f).forEach { spread ->
+            for (spread in DAWN_SUNBEAM_SPREADS) {
                 drawLine(accent.copy(alpha = 0.20f), sun, Offset(w * (0.5f + spread), h), m * 0.015f)
             }
         }
         BuiltInMotif.CONCENTRIC_GLORY -> {
             val c = Offset(w * 0.5f, h * 0.42f)
-            listOf(0.14f, 0.26f, 0.38f, 0.50f).forEachIndexed { idx, factor ->
-                drawCircle(accent.copy(alpha = 0.24f - idx * 0.04f), m * factor, c, style = thin)
+            for (idx in CONCENTRIC_GLORY_FACTORS.indices) {
+                drawCircle(accent.copy(alpha = 0.24f - idx * 0.04f), m * CONCENTRIC_GLORY_FACTORS[idx], c, style = thin)
             }
         }
         BuiltInMotif.CELESTIAL_SHAFTS -> {
-            listOf(0.15f, 0.38f, 0.62f).forEach { startX ->
-                val shaft = Path().apply {
-                    moveTo(w * startX, 0f)
-                    lineTo(w * (startX + 0.12f), 0f)
-                    lineTo(w * (startX + 0.38f), h)
-                    lineTo(w * (startX + 0.22f), h)
-                    close()
-                }
-                drawPath(shaft, accent.copy(alpha = 0.13f))
+            for (startX in CELESTIAL_SHAFT_X) {
+                path.reset()
+                path.moveTo(w * startX, 0f)
+                path.lineTo(w * (startX + 0.12f), 0f)
+                path.lineTo(w * (startX + 0.38f), h)
+                path.lineTo(w * (startX + 0.22f), h)
+                path.close()
+                drawPath(path, accent.copy(alpha = 0.13f))
             }
         }
         BuiltInMotif.GOLDEN_HORIZON_BLOOM -> {
@@ -197,34 +213,33 @@ private fun DrawScope.drawMotif(
             drawLine(accent.copy(alpha = 0.32f), Offset(w * 0.1f, h * 0.66f), Offset(w * 0.9f, h * 0.66f), 2f)
         }
         BuiltInMotif.STARLIGHT_VIGIL -> {
-            val stars = listOf(0.18f to 0.22f, 0.78f to 0.18f, 0.34f to 0.35f, 0.66f to 0.42f, 0.22f to 0.68f, 0.82f to 0.74f)
-            stars.forEachIndexed { idx, (sx, sy) ->
+            for (idx in STARLIGHT_COORDS_X.indices) {
+                val sx = STARLIGHT_COORDS_X[idx]
+                val sy = STARLIGHT_COORDS_Y[idx]
                 drawCircle(accent.copy(alpha = if (idx % 2 == 0) 0.7f else 0.4f), m * (0.012f + (idx % 3) * 0.005f), Offset(w * sx, h * sy))
             }
             drawCircle(accent.copy(alpha = 0.18f), m * 0.22f, Offset(w * 0.5f, h * 0.28f), style = thin)
         }
         BuiltInMotif.ASCENDING_RAYS -> {
             val base = Offset(w * 0.5f, h * 0.92f)
-            listOf(-0.4f, -0.2f, 0f, 0.2f, 0.4f).forEach { spread ->
+            for (spread in ASCENDING_RAY_SPREADS) {
                 drawLine(accent.copy(alpha = 0.18f), base, Offset(w * (0.5f + spread), h * 0.08f), 2.5f)
             }
         }
         BuiltInMotif.OLIVE_BRANCH -> {
-            val stem = Path().apply {
-                moveTo(w * 0.18f, h * 0.85f)
-                quadraticTo(w * 0.42f, h * 0.46f, w * 0.76f, h * 0.18f)
-            }
-            drawPath(stem, accent.copy(alpha = 0.48f), style = medium)
-            listOf(0.32f to 0.64f, 0.46f to 0.46f, 0.60f to 0.30f).forEach { (lx, ly) ->
-                drawOval(accent.copy(alpha = 0.36f), Offset(w * lx, h * ly), Size(m * 0.14f, m * 0.07f), style = thin)
+            path.reset()
+            path.moveTo(w * 0.18f, h * 0.85f)
+            path.quadraticTo(w * 0.42f, h * 0.46f, w * 0.76f, h * 0.18f)
+            drawPath(path, accent.copy(alpha = 0.48f), style = medium)
+            for (idx in OLIVE_LEAF_X.indices) {
+                drawOval(accent.copy(alpha = 0.36f), Offset(w * OLIVE_LEAF_X[idx], h * OLIVE_LEAF_Y[idx]), Size(m * 0.14f, m * 0.07f), style = thin)
             }
         }
         BuiltInMotif.CURVED_LILY -> {
-            val stem = Path().apply {
-                moveTo(w * 0.5f, h * 0.88f)
-                quadraticTo(w * 0.46f, h * 0.58f, w * 0.52f, h * 0.34f)
-            }
-            drawPath(stem, accent.copy(alpha = 0.45f), style = medium)
+            path.reset()
+            path.moveTo(w * 0.5f, h * 0.88f)
+            path.quadraticTo(w * 0.46f, h * 0.58f, w * 0.52f, h * 0.34f)
+            drawPath(path, accent.copy(alpha = 0.45f), style = medium)
             drawOval(accent.copy(alpha = 0.35f), Offset(w * 0.38f, h * 0.22f), Size(m * 0.14f, m * 0.20f), style = thin)
             drawOval(accent.copy(alpha = 0.35f), Offset(w * 0.50f, h * 0.22f), Size(m * 0.14f, m * 0.20f), style = thin)
         }
@@ -235,22 +250,22 @@ private fun DrawScope.drawMotif(
             drawCircle(accent.copy(alpha = 0.18f), m * 0.11f, Offset(w * 0.84f, h * 0.84f), style = thin)
         }
         BuiltInMotif.WHEAT_HARVEST -> {
-            listOf(0.28f, 0.48f, 0.68f).forEachIndexed { idx, xPos ->
+            for (idx in WHEAT_X_POSITIONS.indices) {
+                val xPos = WHEAT_X_POSITIONS[idx]
                 drawLine(accent.copy(alpha = 0.36f), Offset(w * xPos, h * 0.88f), Offset(w * (xPos + 0.04f), h * (0.30f + idx * 0.06f)), 2.2f)
                 drawOval(accent.copy(alpha = 0.30f), Offset(w * xPos - 6f, h * (0.28f + idx * 0.06f)), Size(12f, 22f))
             }
         }
         BuiltInMotif.VINEYARD_TENDRIL -> {
-            val vine = Path().apply {
-                moveTo(0f, h * 0.26f)
-                cubicTo(w * 0.35f, h * 0.12f, w * 0.65f, h * 0.42f, w, h * 0.22f)
-            }
-            drawPath(vine, accent.copy(alpha = 0.42f), style = medium)
+            path.reset()
+            path.moveTo(0f, h * 0.26f)
+            path.cubicTo(w * 0.35f, h * 0.12f, w * 0.65f, h * 0.42f, w, h * 0.22f)
+            drawPath(path, accent.copy(alpha = 0.42f), style = medium)
             drawCircle(accent.copy(alpha = 0.26f), m * 0.045f, Offset(w * 0.32f, h * 0.22f), style = thin)
             drawCircle(accent.copy(alpha = 0.26f), m * 0.045f, Offset(w * 0.68f, h * 0.30f), style = thin)
         }
         BuiltInMotif.LAVENDER_SPRIGS -> {
-            listOf(0.22f, 0.78f).forEach { sx ->
+            for (sx in LAVENDER_X_POSITIONS) {
                 drawLine(accent.copy(alpha = 0.36f), Offset(w * sx, h * 0.82f), Offset(w * sx, h * 0.24f), 2f)
                 for (step in 0..4) {
                     drawCircle(accent.copy(alpha = 0.34f), m * 0.022f, Offset(w * sx, h * (0.26f + step * 0.07f)))
@@ -302,68 +317,64 @@ private fun DrawScope.drawMotif(
             drawCircle(accent.copy(alpha = 0.4f), m * 0.025f, Offset(w * 0.5f, h * 0.22f))
         }
         BuiltInMotif.ALPINE_HORIZON -> {
-            val ridge = Path().apply {
-                moveTo(0f, h * 0.72f)
-                lineTo(w * 0.28f, h * 0.46f)
-                lineTo(w * 0.54f, h * 0.64f)
-                lineTo(w * 0.80f, h * 0.40f)
-                lineTo(w, h * 0.66f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(ridge, secondary.copy(alpha = 0.55f))
+            path.reset()
+            path.moveTo(0f, h * 0.72f)
+            path.lineTo(w * 0.28f, h * 0.46f)
+            path.lineTo(w * 0.54f, h * 0.64f)
+            path.lineTo(w * 0.80f, h * 0.40f)
+            path.lineTo(w, h * 0.66f)
+            path.lineTo(w, h)
+            path.lineTo(0f, h)
+            path.close()
+            drawPath(path, secondary.copy(alpha = 0.55f))
             drawLine(accent.copy(alpha = 0.35f), Offset(w * 0.12f, h * 0.82f), Offset(w * 0.88f, h * 0.82f), 2f)
         }
         BuiltInMotif.DESERT_DUNES -> {
-            val dune1 = Path().apply {
-                moveTo(0f, h * 0.68f)
-                quadraticTo(w * 0.4f, h * 0.52f, w, h * 0.74f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
+            path.reset()
+            path.moveTo(0f, h * 0.68f)
+            path.quadraticTo(w * 0.4f, h * 0.52f, w, h * 0.74f)
+            path.lineTo(w, h)
+            path.lineTo(0f, h)
+            path.close()
             drawCircle(accent.copy(alpha = 0.42f), m * 0.13f, Offset(w * 0.72f, h * 0.26f))
-            drawPath(dune1, secondary.copy(alpha = 0.45f))
+            drawPath(path, secondary.copy(alpha = 0.45f))
         }
         BuiltInMotif.WATER_RIPPLES -> {
             drawLine(accent.copy(alpha = 0.28f), Offset(0f, h * 0.48f), Offset(w, h * 0.48f), 2f)
-            listOf(0.58f, 0.68f, 0.78f).forEachIndexed { idx, y ->
+            for (idx in WATER_RIPPLE_Y.indices) {
+                val y = WATER_RIPPLE_Y[idx]
                 val inset = w * (0.18f + idx * 0.08f)
                 drawLine(accent.copy(alpha = 0.28f), Offset(inset, h * y), Offset(w - inset, h * y), 2.5f)
             }
         }
         BuiltInMotif.EVERGREEN_VALLEY -> {
-            val hill1 = Path().apply {
-                moveTo(0f, h * 0.62f)
-                lineTo(w * 0.45f, h * 0.76f)
-                lineTo(w, h * 0.58f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(hill1, primary.copy(alpha = 0.55f))
+            path.reset()
+            path.moveTo(0f, h * 0.62f)
+            path.lineTo(w * 0.45f, h * 0.76f)
+            path.lineTo(w, h * 0.58f)
+            path.lineTo(w, h)
+            path.lineTo(0f, h)
+            path.close()
+            drawPath(path, primary.copy(alpha = 0.55f))
             drawCircle(accent.copy(alpha = 0.22f), m * 0.16f, Offset(w * 0.5f, h * 0.28f))
         }
         BuiltInMotif.ROLLING_HILLS -> {
-            val hills = Path().apply {
-                moveTo(0f, h * 0.65f)
-                cubicTo(w * 0.3f, h * 0.52f, w * 0.65f, h * 0.78f, w, h * 0.60f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(hills, secondary.copy(alpha = 0.52f))
+            path.reset()
+            path.moveTo(0f, h * 0.65f)
+            path.cubicTo(w * 0.3f, h * 0.52f, w * 0.65f, h * 0.78f, w, h * 0.60f)
+            path.lineTo(w, h)
+            path.lineTo(0f, h)
+            path.close()
+            drawPath(path, secondary.copy(alpha = 0.52f))
         }
         BuiltInMotif.COASTAL_WAVES -> {
             drawCircle(accent.copy(alpha = 0.46f), m * 0.14f, Offset(w * 0.5f, h * 0.34f))
-            listOf(0.58f, 0.70f, 0.82f).forEach { y ->
-                val wave = Path().apply {
-                    moveTo(0f, h * y)
-                    quadraticTo(w * 0.25f, h * (y - 0.04f), w * 0.5f, h * y)
-                    quadraticTo(w * 0.75f, h * (y + 0.04f), w, h * y)
-                }
-                drawPath(wave, accent.copy(alpha = 0.36f), style = thin)
+            for (y in COASTAL_WAVE_Y) {
+                path.reset()
+                path.moveTo(0f, h * y)
+                path.quadraticTo(w * 0.25f, h * (y - 0.04f), w * 0.5f, h * y)
+                path.quadraticTo(w * 0.75f, h * (y + 0.04f), w, h * y)
+                drawPath(path, accent.copy(alpha = 0.36f), style = thin)
             }
         }
         BuiltInMotif.STAINED_ROSE_WINDOW -> {
@@ -383,7 +394,7 @@ private fun DrawScope.drawMotif(
         }
         BuiltInMotif.CLOISTER_ARCHES -> {
             val archW = w * 0.24f
-            listOf(0.11f, 0.38f, 0.65f).forEach { startX ->
+            for (startX in CLOISTER_ARCH_X) {
                 drawRoundRect(
                     color = accent.copy(alpha = 0.34f),
                     topLeft = Offset(w * startX, h * 0.28f),
@@ -400,15 +411,14 @@ private fun DrawScope.drawMotif(
             drawCornerDots(w, h, m * 0.03f, accent.copy(alpha = 0.45f))
         }
         BuiltInMotif.GOTHIC_LANCET -> {
-            listOf(0.22f, 0.56f).forEach { x ->
-                val lancet = Path().apply {
-                    moveTo(w * x, h * 0.85f)
-                    lineTo(w * x, h * 0.38f)
-                    quadraticTo(w * (x + 0.11f), h * 0.14f, w * (x + 0.22f), h * 0.38f)
-                    lineTo(w * (x + 0.22f), h * 0.85f)
-                    close()
-                }
-                drawPath(lancet, accent.copy(alpha = 0.35f), style = thin)
+            for (x in GOTHIC_LANCET_X) {
+                path.reset()
+                path.moveTo(w * x, h * 0.85f)
+                path.lineTo(w * x, h * 0.38f)
+                path.quadraticTo(w * (x + 0.11f), h * 0.14f, w * (x + 0.22f), h * 0.38f)
+                path.lineTo(w * (x + 0.22f), h * 0.85f)
+                path.close()
+                drawPath(path, accent.copy(alpha = 0.35f), style = thin)
             }
         }
         BuiltInMotif.ILLUMINATED_FOLIO -> {
@@ -421,14 +431,13 @@ private fun DrawScope.drawMotif(
             val cy = h * 0.46f
             val dx = w * 0.28f
             val dy = h * 0.32f
-            val diamond = Path().apply {
-                moveTo(cx, cy - dy)
-                lineTo(cx + dx, cy)
-                lineTo(cx, cy + dy)
-                lineTo(cx - dx, cy)
-                close()
-            }
-            drawPath(diamond, accent.copy(alpha = 0.38f), style = medium)
+            path.reset()
+            path.moveTo(cx, cy - dy)
+            path.lineTo(cx + dx, cy)
+            path.lineTo(cx, cy + dy)
+            path.lineTo(cx - dx, cy)
+            path.close()
+            drawPath(path, accent.copy(alpha = 0.38f), style = medium)
             drawCircle(accent.copy(alpha = 0.28f), m * 0.12f, Offset(cx, cy), style = thin)
         }
     }

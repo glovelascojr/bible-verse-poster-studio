@@ -18,6 +18,7 @@ import com.catholicstudio.bibleverseposter.domain.model.BackupExportResult
 import com.catholicstudio.bibleverseposter.domain.model.BackupExportStage
 import com.catholicstudio.bibleverseposter.domain.model.BackupFormatSpec
 import com.catholicstudio.bibleverseposter.domain.model.BackupImportedBackgroundRecord
+import com.catholicstudio.bibleverseposter.domain.model.BackupLocalSummary
 import com.catholicstudio.bibleverseposter.domain.model.BackupManifest
 import com.catholicstudio.bibleverseposter.domain.model.BackupPayload
 import com.catholicstudio.bibleverseposter.domain.model.BackupPosterRecord
@@ -28,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -86,6 +89,30 @@ class BackupPackageExporter(
         override fun write(b: ByteArray, off: Int, len: Int) {
             out.write(b, off, len)
             bytesWritten += len
+        }
+    }
+
+    fun observeLocalBackupSummary(): Flow<BackupLocalSummary> = combine(
+        database.posterDao().observePosterCount(),
+        database.posterDraftDao().observeDraftCount(),
+        database.importedBackgroundDao().observeAllImportedBackgrounds()
+    ) { posterCount, draftCount, importedBackgrounds ->
+        BackupLocalSummary(
+            posterCount = posterCount,
+            draftCount = draftCount,
+            importedBackgroundCount = importedBackgrounds.size,
+            backupFormatVersion = BackupFormatSpec.CURRENT_FORMAT_VERSION
+        )
+    }
+
+    suspend fun collectLocalBackupSummary(): BackupLocalSummary = withContext(ioDispatcher) {
+        database.withTransaction {
+            BackupLocalSummary(
+                posterCount = database.posterDao().getAllPostersOnce().size,
+                draftCount = database.posterDraftDao().countDrafts(),
+                importedBackgroundCount = database.importedBackgroundDao().getAllImportedBackgroundsOnce().size,
+                backupFormatVersion = BackupFormatSpec.CURRENT_FORMAT_VERSION
+            )
         }
     }
 

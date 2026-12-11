@@ -37,6 +37,7 @@ import com.catholicstudio.bibleverseposter.domain.autodesign.LocalAutoDesignLayo
 import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingService
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderConfigProvider
 import com.catholicstudio.bibleverseposter.domain.stock.StockSelectionHandoffStore
+import kotlinx.coroutines.Dispatchers
 
 class AppContainer(context: Context) {
 
@@ -116,7 +117,8 @@ class AppContainer(context: Context) {
             importedBackgroundDao = database.importedBackgroundDao(),
             posterDraftDao = database.posterDraftDao(),
             posterDao = database.posterDao(),
-            storageManager = backgroundStorageManager
+            storageManager = backgroundStorageManager,
+            ioDispatcher = Dispatchers.IO
         )
     }
 
@@ -124,12 +126,15 @@ class AppContainer(context: Context) {
         LocalPosterRepository(
             posterDao = database.posterDao(),
             backgroundRepository = backgroundRepository,
-            storageManager = posterStorageManager
+            storageManager = posterStorageManager,
+            ioDispatcher = Dispatchers.IO
         )
     }
 
     val draftRepository: DraftRepository by lazy {
-        LocalDraftRepository(database.posterDraftDao())
+        LocalDraftRepository(
+            posterDraftDao = database.posterDraftDao()
+        )
     }
 
     val preferencesRepository: PreferencesRepository by lazy {

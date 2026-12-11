@@ -55,13 +55,16 @@ class StockTempFileManager(
 
             // Replace any prior temp file for the same stock item
             entries.remove(stableId)?.let { existing ->
-                runCatching { File(tempDir, existing.fileName).delete() }
+                resolveManagedTempFile(existing.fileName)?.let { existingFile ->
+                    runCatching { existingFile.delete() }
+                }
             }
 
             evictToFitBudgetLocked(entries, incomingSizeBytes = bytes.size.toLong())
 
             val fileName = "${UUID.randomUUID()}.$cleanExtension"
-            val targetFile = File(tempDir, fileName)
+            val targetFile = resolveManagedTempFile(fileName)
+                ?: throw IllegalStateException("Resolved stock temp file escaped sandbox.")
             targetFile.writeBytes(bytes)
 
             entries[stableId] = TempFileEntry(
@@ -86,9 +89,9 @@ class StockTempFileManager(
                 return@synchronized null
             }
 
-            val file = File(tempDir, entry.fileName)
-            if (!file.exists() || now > entry.expiresAtEpochMs) {
-                runCatching { file.delete() }
+            val file = resolveManagedTempFile(entry.fileName)
+            if (file == null || !file.exists() || now > entry.expiresAtEpochMs) {
+                if (file != null) runCatching { file.delete() }
                 entries.remove(stableId)
                 saveIndexLocked(entries)
                 return@synchronized null
@@ -105,7 +108,9 @@ class StockTempFileManager(
             if (!tempDir.exists()) return
             val entries = loadIndexLocked(clockMs())
             entries.remove(stableId)?.let { removed ->
-                runCatching { File(tempDir, removed.fileName).delete() }
+                resolveManagedTempFile(removed.fileName)?.let { file ->
+                    runCatching { file.delete() }
+                }
             }
             saveIndexLocked(entries)
         }
@@ -119,9 +124,9 @@ class StockTempFileManager(
             val iterator = entries.entries.iterator()
             while (iterator.hasNext()) {
                 val (stableId, entry) = iterator.next()
-                val file = File(tempDir, entry.fileName)
-                if (!file.exists() || now > entry.expiresAtEpochMs || stableId !in referencedStockIds) {
-                    runCatching { file.delete() }
+                val file = resolveManagedTempFile(entry.fileName)
+                if (file == null || !file.exists() || now > entry.expiresAtEpochMs || stableId !in referencedStockIds) {
+                    if (file != null) runCatching { file.delete() }
                     iterator.remove()
                 }
             }
@@ -152,6 +157,30 @@ class StockTempFileManager(
         }
     }
 
+    private fun resolveManagedTempFile(fileName: String): File? {
+        val cleanName = fileName.trim()
+        if (cleanName.isEmpty() ||
+            cleanName == INDEX_FILE_NAME ||
+            cleanName == "." ||
+            cleanName == ".." ||
+            '/' in cleanName ||
+            '\\' in cleanName ||
+            ".." in cleanName
+        ) {
+            return null
+        }
+        return runCatching {
+            val baseCanonical = tempDir.canonicalPath
+            val candidate = File(tempDir, cleanName)
+            val candidateCanonical = candidate.canonicalPath
+            if (candidateCanonical.startsWith("$baseCanonical${File.separator}")) {
+                candidate
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
     private fun evictToFitBudgetLocked(
         entries: LinkedHashMap<String, TempFileEntry>,
         incomingSizeBytes: Long
@@ -162,7 +191,9 @@ class StockTempFileManager(
         val orderedByLeastRecent = entries.values.sortedBy { it.lastAccessedEpochMs }
         for (candidate in orderedByLeastRecent) {
             if (currentTotal + incomingSizeBytes <= maxTotalBytes) break
-            runCatching { File(tempDir, candidate.fileName).delete() }
+            resolveManagedTempFile(candidate.fileName)?.let { file ->
+                runCatching { file.delete() }
+            }
             entries.remove(candidate.stableId)
             currentTotal -= candidate.sizeBytes
         }
@@ -184,7 +215,7 @@ class StockTempFileManager(
             val sizeBytes = obj.optLong("sizeBytes", 0L)
             if (stableId.isEmpty() || fileName.isEmpty()) continue
 
-            val file = File(tempDir, fileName)
+            val file = resolveManagedTempFile(fileName) ?: continue
             if (!file.exists() || nowEpochMs > expiresAt) {
                 runCatching { file.delete() }
                 continue

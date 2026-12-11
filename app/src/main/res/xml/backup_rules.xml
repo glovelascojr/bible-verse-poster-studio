@@ -2,5 +2,7 @@
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="file" path="." />
+    <exclude domain="file" path="backup_restore_journal" />
+    <exclude domain="file" path="backup_restore_stage" />
     <include domain="sharedpref" path="." />
 </full-backup-content>

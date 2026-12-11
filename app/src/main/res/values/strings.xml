@@ -408,4 +408,120 @@
     <string name="auto_design_apply_error_no_selection">Select one of the 5 available variations before applying.</string>
     <string name="auto_design_apply_error_unavailable">“%1$s” is unavailable for this poster and cannot be applied.</string>
     <string name="auto_design_apply_error_stale">Your poster draft or background changed since these previews were composed. Tap Retry to refresh them.</string>
+
+    <!-- Backup & Restore (Phase 8E) -->
+    <string name="settings_backup_title">Backup &amp; Restore</string>
+    <string name="settings_backup_badge">Offline ZIP v%1$d</string>
+    <string name="settings_backup_subtitle">Export a portable offline backup archive or merge records safely from an existing backup ZIP.</string>
+    <string name="backup_summary_posters_label">Saved Posters</string>
+    <string name="backup_summary_drafts_label">Poster Drafts</string>
+    <string name="backup_summary_backgrounds_label">Imported Backgrounds</string>
+    <string name="backup_summary_format_label">Backup Format</string>
+    <string name="backup_summary_format_value">Archive Format v%1$d</string>
+    <string name="backup_privacy_note">Includes your exact saved Bible verse texts, drafts, designs, and imported gallery photos. External stock backgrounds, secrets, and temporary cache files are never included.</string>
+    <string name="backup_create_button">Create Backup</string>
+    <string name="backup_import_button">Import Backup</string>
+    <string name="backup_dismiss_action">Dismiss</string>
+    <string name="backup_close_action">Close</string>
+
+    <!-- Recovery UI -->
+    <string name="backup_recovery_required_title">Interrupted Restore Requires Recovery</string>
+    <string name="backup_recovery_required_body">A previous restore stopped before finishing. Create Backup and Import Backup are paused until recovery runs to protect your existing studio data.</string>
+    <string name="backup_recover_action">Recover Interrupted Restore</string>
+    <string name="backup_recovery_in_progress">Checking and recovering interrupted restore…</string>
+    <string name="backup_recovery_resumed_title">Interrupted Restore Resumed</string>
+    <string name="backup_recovery_resumed_body">Completed the interrupted merge restore cleanly without duplicates (%1$d posters, %2$d drafts, %3$d backgrounds merged).</string>
+    <string name="backup_recovery_rolled_back_title">Interrupted Restore Rolled Back</string>
+    <string name="backup_recovery_rolled_back_body">Any incomplete files from the interrupted restore were cleaned up safely. Your existing studio records remain intact.</string>
+    <string name="backup_recovery_quarantined_title">Corrupt Recovery Record Cleared</string>
+    <string name="backup_recovery_quarantined_body">An unreadable recovery record was safely set aside. Your existing posters, drafts, and backgrounds were not changed.</string>
+    <string name="backup_recovery_failed_title">Restore Recovery Incomplete</string>
+    <string name="backup_recovery_failed_body">Recovery could not complete automatically, but your existing saved posters, drafts, and backgrounds remain untouched.</string>
+
+    <!-- Progress Stages -->
+    <string name="backup_progress_export_collecting">Gathering posters, drafts, and imported backgrounds…</string>
+    <string name="backup_progress_export_validating">Validating imported background images…</string>
+    <string name="backup_progress_export_serializing">Preparing exact verse data and metadata…</string>
+    <string name="backup_progress_export_writing">Writing offline backup ZIP archive…</string>
+    <string name="backup_progress_export_verifying">Verifying final archive checksum integrity…</string>
+    <string name="backup_progress_inspect_opening">Opening selected backup archive…</string>
+    <string name="backup_progress_inspect_scanning">Checking archive safety and compression limits…</string>
+    <string name="backup_progress_inspect_manifest">Verifying backup manifest compatibility…</string>
+    <string name="backup_progress_inspect_data">Verifying verse dataset checksum…</string>
+    <string name="backup_progress_inspect_assets">Validating imported background images (%1$d / %2$d)…</string>
+    <string name="backup_progress_restore_preparing">Preparing merge-only restoration…</string>
+    <string name="backup_progress_restore_validating">Revalidating archive integrity before restore…</string>
+    <string name="backup_progress_restore_planning">Planning duplicate skips and ID collision remapping…</string>
+    <string name="backup_progress_restore_assets">Installing background images (%1$d / %2$d)…</string>
+    <string name="backup_progress_restore_posters">Merging saved posters into local database…</string>
+    <string name="backup_progress_restore_drafts">Merging inactive drafts into local database…</string>
+    <string name="backup_progress_restore_preferences">Applying authorized studio preferences…</string>
+    <string name="backup_progress_restore_verifying">Verifying restored records, references, and hashes…</string>
+
+    <!-- Export & Restore Result Feedback -->
+    <string name="backup_export_success_title">Backup Created &amp; Verified</string>
+    <string name="backup_export_success_body">Format v%1$d • %2$d posters, %3$d drafts, %4$d imported backgrounds (%5$s).</string>
+    <string name="backup_export_cancelled_msg">Backup destination selection was cancelled. No archive was written.</string>
+    <string name="backup_import_cancelled_msg">Backup file selection was cancelled.</string>
+    <string name="backup_restore_success_title">Merge Restore Completed</string>
+    <string name="backup_restore_success_body">Merged %1$d poster(s), %2$d inactive draft(s), and %3$d background(s). Skipped %4$d duplicate(s) and remapped %5$d colliding ID(s).</string>
+    <string name="backup_restore_prefs_applied_note">Authorized studio preferences were restored.</string>
+    <string name="backup_restore_prefs_preserved_note">Existing studio preferences were kept unchanged.</string>
+    <string name="backup_restore_active_draft_kept_note">Your existing active draft remains active and untouched.</string>
+
+    <!-- Inspection & Restore Preview Sheet -->
+    <string name="backup_preview_sheet_title">Backup Inspection &amp; Restore Preview</string>
+    <string name="backup_preview_status_valid">Valid Backup</string>
+    <string name="backup_preview_status_warnings">Valid with Warnings</string>
+    <string name="backup_preview_status_invalid">Invalid or Unsafe Backup</string>
+    <string name="backup_preview_status_unsupported">Unsupported Backup Version</string>
+    <string name="backup_preview_meta_version">Backup Format v%1$d</string>
+    <string name="backup_preview_meta_app_version">App Version %1$s</string>
+    <string name="backup_preview_meta_created">Created: %1$s</string>
+    <string name="backup_preview_merge_only_title">Merge-Only Policy (No Data Overwritten)</string>
+    <string name="backup_preview_merge_only_body">All existing posters, drafts, and imported backgrounds stay intact. Duplicate records are skipped safely, conflicting IDs are assigned new IDs, and imported drafts stay inactive.</string>
+    <string name="backup_preview_active_draft_protected">Existing active draft stays active</string>
+    <string name="backup_preview_no_active_draft">Restored drafts will remain inactive until you open one</string>
+    <string name="backup_preview_counts_title">Merge Preview Summary</string>
+    <string name="backup_preview_row_posters">Posters: %1$d to merge • %2$d duplicates skipped • %3$d new IDs</string>
+    <string name="backup_preview_row_drafts">Drafts: %1$d to merge • %2$d duplicates skipped • %3$d new IDs</string>
+    <string name="backup_preview_row_backgrounds">Imported Backgrounds: %1$d to install • %2$d reused • %3$d new IDs</string>
+    <string name="backup_preview_prefs_section_title">Studio Preferences</string>
+    <string name="backup_preview_prefs_summary">Backup includes Theme: %1$s • Ratio: %2$s • Language: %3$s</string>
+    <string name="backup_preview_prefs_checkbox_label">Restore Preferences (Optional)</string>
+    <string name="backup_preview_prefs_checkbox_helper">Unchecked by default. Keep unchecked to preserve your current theme, aspect ratio, and language.</string>
+    <string name="backup_preview_warnings_title">Warnings</string>
+    <string name="backup_preview_errors_title">Blocking Issues</string>
+    <string name="backup_preview_notes_title">Additional Notes</string>
+    <string name="backup_preview_restore_button">Restore Backup</string>
+
+    <!-- Explicit Restore Confirmation Dialog -->
+    <string name="backup_confirm_dialog_title">Confirm Merge Restore?</string>
+    <string name="backup_confirm_dialog_body">Merge %1$d poster(s), %2$d inactive draft(s), and %3$d imported background(s) into your studio? Existing posters, drafts, and your active draft will not be overwritten or deleted.</string>
+    <string name="backup_confirm_dialog_remapped_note">• %1$d ID collision(s) will be imported safely under new IDs.</string>
+    <string name="backup_confirm_dialog_prefs_on">• Optional Restore Preferences is ON: your theme, default ratio, and default language will update to valid values from this backup.</string>
+    <string name="backup_confirm_dialog_prefs_off">• Optional Restore Preferences is OFF: your current studio preferences remain unchanged.</string>
+    <string name="backup_confirm_action">Confirm Restore</string>
+
+    <!-- Sanitized User-Facing Errors -->
+    <string name="backup_error_picker_unavailable">Unable to open the system file picker on this device.</string>
+    <string name="backup_error_permission_denied">Storage permission was denied for the selected file or folder.</string>
+    <string name="backup_error_insufficient_storage">Not enough free device storage to complete this backup operation.</string>
+    <string name="backup_error_export_destination">Unable to open the selected destination to write the backup archive.</string>
+    <string name="backup_error_export_missing_asset">One or more imported background files could not be read from app storage.</string>
+    <string name="backup_error_export_verify">Backup verification failed after writing. Please try saving to another location.</string>
+    <string name="backup_error_export_generic">Unable to create the backup archive. Existing studio records remain safe.</string>
+    <string name="backup_error_inspect_unreadable">Unable to open or read the selected backup file.</string>
+    <string name="backup_error_inspect_invalid">The selected file is not a valid or safe Bible Verse Poster Studio backup archive.</string>
+    <string name="backup_error_archive_changed">The selected backup file changed or became unreadable since inspection. Please select it again.</string>
+    <string name="backup_error_restore_confirmation">Explicit confirmation is required before merging backup records.</string>
+    <string name="backup_error_restore_pending_recovery">Recovery of a previous interrupted restore must finish before starting another restore.</string>
+    <string name="backup_error_restore_assets">Could not install backup background images. Temporary files were cleaned up and existing data is unchanged.</string>
+    <string name="backup_error_restore_database">Database merge failed and was rolled back cleanly. No existing records were changed.</string>
+    <string name="backup_error_restore_prefs_rolled_back">Merged posters, drafts, and backgrounds succeeded, but restoring studio preferences failed; your previous preferences were restored.</string>
+    <string name="backup_error_restore_prefs_failed">Merged posters, drafts, and backgrounds succeeded, but updating studio preferences failed.</string>
+    <string name="backup_error_restore_verification">Post-restore verification detected an inconsistency. Please inspect your library.</string>
+    <string name="backup_error_restore_journal">Unable to update the local recovery record cleanly.</string>
+    <string name="backup_error_restore_generic">Restore stopped safely without deleting or overwriting existing studio records.</string>
+    <string name="backup_error_cancelled">Operation was cancelled before completion.</string>
 </resources>

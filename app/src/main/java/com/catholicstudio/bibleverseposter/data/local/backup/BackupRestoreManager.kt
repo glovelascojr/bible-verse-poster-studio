@@ -778,7 +778,12 @@ internal class BackupRestoreManager(
         // 1. Verify every installed asset exists on disk and matches expected SHA-256
         for (asset in journal.plannedAssets) {
             if (asset.action == RestorePlannedAssetAction.REUSE_EXISTING) continue
-            val mainFile = File(asset.targetMainFilePath)
+            val mainFile = resolveConfinedTargetFile(
+                path = asset.targetMainFilePath,
+                expectedSubdir = "imported_backgrounds"
+            ) ?: throw BackupRestoreException.VerificationFailed(
+                "Installed asset '${asset.targetAssetId}' target path is outside managed storage."
+            )
             if (!mainFile.exists() || !mainFile.isFile) {
                 throw BackupRestoreException.VerificationFailed(
                     "Installed asset '${asset.targetAssetId}' file missing after restore."
@@ -892,10 +897,25 @@ internal class BackupRestoreManager(
 
     private fun deleteIfOwnedAndUnreferenced(path: String, dbReferencedPaths: Set<String>) {
         if (path.isBlank() || path in dbReferencedPaths) return
-        val file = File(path)
-        if (file.exists()) {
-            runCatching { file.delete() }
+        val confined = resolveConfinedTargetFile(path, "imported_backgrounds")
+            ?: resolveConfinedTargetFile(path, "imported_thumbnails")
+            ?: return
+        if (confined.exists()) {
+            runCatching { confined.delete() }
         }
+    }
+
+    private fun resolveConfinedTargetFile(path: String, expectedSubdir: String): File? {
+        if (path.isBlank()) return null
+        return runCatching {
+            val baseCanonical = File(context.filesDir, expectedSubdir).canonicalPath
+            val candidate = File(path).canonicalFile
+            if (candidate.path.startsWith("$baseCanonical${File.separator}")) {
+                candidate
+            } else {
+                null
+            }
+        }.getOrNull()
     }
 
     private suspend fun restorePriorPreferencesSafely(plan: RestorePreferencesPlan): Boolean {
@@ -991,8 +1011,20 @@ internal class BackupRestoreManager(
         plannedAsset: RestorePlannedAsset,
         stagedFile: File
     ) {
-        val mainTarget = File(plannedAsset.targetMainFilePath)
-        val thumbTarget = File(plannedAsset.targetThumbnailPath)
+        val mainTarget = resolveConfinedTargetFile(
+            path = plannedAsset.targetMainFilePath,
+            expectedSubdir = "imported_backgrounds"
+        ) ?: throw BackupRestoreException.AssetInstallationFailed(
+            plannedAsset.originalAssetId,
+            IllegalArgumentException("Target main asset path escaped app-private storage.")
+        )
+        val thumbTarget = resolveConfinedTargetFile(
+            path = plannedAsset.targetThumbnailPath,
+            expectedSubdir = "imported_thumbnails"
+        ) ?: throw BackupRestoreException.AssetInstallationFailed(
+            plannedAsset.originalAssetId,
+            IllegalArgumentException("Target thumbnail path escaped app-private storage.")
+        )
         mainTarget.parentFile?.mkdirs()
         thumbTarget.parentFile?.mkdirs()
 

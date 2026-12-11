@@ -21,6 +21,9 @@ interface PosterDraftDao {
     suspend fun getAllDraftsOnce(): List<PosterDraftEntity>
 
     @Query("SELECT COUNT(*) FROM poster_drafts")
+    fun observeDraftCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM poster_drafts")
     suspend fun countDrafts(): Int
 
     @Query("SELECT COUNT(*) FROM poster_drafts WHERE selectedBackgroundId = :backgroundId")

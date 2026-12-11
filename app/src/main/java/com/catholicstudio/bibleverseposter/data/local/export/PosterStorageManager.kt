@@ -84,7 +84,6 @@ class PosterStorageManager(
                 preResolvedStockBitmap = preResolvedStock
             )
         } catch (_: Throwable) {
-            preResolvedStock?.recycle()
             return@withContext null
         } finally {
             preResolvedStock?.recycle()
@@ -259,22 +258,52 @@ class PosterStorageManager(
         }
     }
 
+    suspend fun deleteManagedFile(path: String?) = withContext(ioDispatcher) {
+        deleteFileIfExists(path)
+    }
+
     fun deleteFileIfExists(path: String?) {
         if (path.isNullOrBlank()) return
         runCatching {
-            val file = File(path)
-            if (file.exists()) {
-                file.delete()
+            val target = File(path).canonicalFile
+            val allowedRoots = listOf(savedPostersDir, posterThumbnailsDir, shareCacheDir)
+                .map { it.canonicalPath + File.separator }
+            if (allowedRoots.any { root -> target.path.startsWith(root) } && target.exists()) {
+                target.delete()
             }
         }
     }
 
     fun cleanupOrphanedFiles(referencedPaths: Set<String>): Int {
+        val canonicalReferenced = referencedPaths
+            .mapNotNull { raw -> runCatching { File(raw).canonicalPath }.getOrNull() }
+            .toSet()
         var deletedCount = 0
         listOf(savedPostersDir, posterThumbnailsDir).forEach { dir ->
             dir.listFiles()?.forEach { file ->
-                if (file.isFile && file.absolutePath !in referencedPaths) {
+                if (!file.isFile) return@forEach
+                val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                if (canonical !in canonicalReferenced) {
                     if (file.delete()) {
+                        deletedCount++
+                    }
+                }
+            }
+        }
+        deletedCount += pruneStaleTempFiles(maxAgeMs = 0L)
+        return deletedCount
+    }
+
+    fun pruneStaleTempFiles(maxAgeMs: Long = STALE_TEMP_TTL_MS): Int {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        var deletedCount = 0
+        listOf(savedPostersDir, posterThumbnailsDir, shareCacheDir).forEach { dir ->
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile &&
+                    file.name.endsWith(".tmp") &&
+                    (maxAgeMs <= 0L || file.lastModified() < cutoff)
+                ) {
+                    if (runCatching { file.delete() }.getOrDefault(false)) {
                         deletedCount++
                     }
                 }
@@ -286,7 +315,7 @@ class PosterStorageManager(
     private fun pruneOldShareCacheFiles() {
         val cutoff = System.currentTimeMillis() - SHARE_CACHE_TTL_MS
         shareCacheDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.lastModified() < cutoff) {
+            if (file.isFile && (file.lastModified() < cutoff || file.name.endsWith(".tmp"))) {
                 runCatching { file.delete() }
             }
         }
@@ -295,6 +324,7 @@ class PosterStorageManager(
     companion object {
         private const val THUMBNAIL_MAX_EDGE_PX = 360
         private const val SHARE_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+        private const val STALE_TEMP_TTL_MS = 60L * 60L * 1000L
 
         fun sanitizePngFileName(rawTitle: String): String {
             val base = rawTitle

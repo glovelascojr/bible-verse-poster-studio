@@ -1,5 +1,6 @@
 package com.catholicstudio.bibleverseposter.ui.screens.settings
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +57,22 @@ fun SettingsScreen(
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onDefaultLanguageSelected: (String) -> Unit,
     onDefaultAspectRatioSelected: (AspectRatioPreset) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backupState: BackupRestoreUiState = BackupRestoreUiState(),
+    onCreateBackupClicked: () -> Unit = {},
+    onCreateDocumentPickerLaunched: () -> Unit = {},
+    onExportDestinationSelected: (Uri?) -> Unit = {},
+    onImportBackupClicked: () -> Unit = {},
+    onOpenDocumentPickerLaunched: () -> Unit = {},
+    onBackupArchiveSelected: (Uri?) -> Unit = {},
+    onRecoverInterruptedRestoreClicked: () -> Unit = {},
+    onReportPickerUnavailable: () -> Unit = {},
+    onDismissBackupFeedback: () -> Unit = {},
+    onDismissBackupPreview: () -> Unit = {},
+    onToggleRestorePreferences: (Boolean) -> Unit = {},
+    onRequestRestoreConfirmation: () -> Unit = {},
+    onDismissRestoreConfirmation: () -> Unit = {},
+    onConfirmExecuteRestore: () -> Unit = {}
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -176,6 +192,21 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "backup_restore") {
+                BackupRestoreSectionCard(
+                    state = backupState,
+                    onCreateBackupClicked = onCreateBackupClicked,
+                    onCreateDocumentPickerLaunched = onCreateDocumentPickerLaunched,
+                    onExportDestinationSelected = onExportDestinationSelected,
+                    onImportBackupClicked = onImportBackupClicked,
+                    onOpenDocumentPickerLaunched = onOpenDocumentPickerLaunched,
+                    onBackupArchiveSelected = onBackupArchiveSelected,
+                    onRecoverInterruptedRestoreClicked = onRecoverInterruptedRestoreClicked,
+                    onReportPickerUnavailable = onReportPickerUnavailable,
+                    onDismissFeedback = onDismissBackupFeedback
+                )
+            }
+
             item(key = "export_placeholder") {
                 SettingsSectionCard(
                     icon = Icons.Outlined.FileDownload,
@@ -229,6 +260,15 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
+
+        BackupRestorePreviewOverlay(
+            state = backupState,
+            onDismissPreview = onDismissBackupPreview,
+            onToggleRestorePreferences = onToggleRestorePreferences,
+            onRequestRestoreConfirmation = onRequestRestoreConfirmation,
+            onDismissRestoreConfirmation = onDismissRestoreConfirmation,
+            onConfirmExecuteRestore = onConfirmExecuteRestore
+        )
     }
 }
 

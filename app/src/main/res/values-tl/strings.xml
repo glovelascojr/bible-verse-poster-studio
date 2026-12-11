@@ -1,0 +1,116 @@
+<resources>
+    <string name="settings_backup_title">I-backup at I-restore</string>
+    <string name="settings_backup_badge">Offline ZIP v%1$d</string>
+    <string name="settings_backup_subtitle">Mag-export ng portable offline backup archive o ligtas na mag-merge ng mga tala mula sa backup ZIP.</string>
+    <string name="backup_summary_posters_label">Mga Naka-save na Poster</string>
+    <string name="backup_summary_drafts_label">Mga Draft ng Poster</string>
+    <string name="backup_summary_backgrounds_label">Mga Na-import na Background</string>
+    <string name="backup_summary_format_label">Format ng Backup</string>
+    <string name="backup_summary_format_value">Format ng Archive v%1$d</string>
+    <string name="backup_privacy_note">Kasama ang iyong eksaktong teksto ng talata sa Bibliya, mga draft, disenyo, at mga na-import na larawan. Hindi kasama ang mga panlabas na stock background, lihim na susi, o pansamantalang cache.</string>
+    <string name="backup_create_button">Gumawa ng Backup</string>
+    <string name="backup_import_button">Mag-import ng Backup</string>
+    <string name="backup_dismiss_action">Isara</string>
+    <string name="backup_close_action">Isara</string>
+
+    <!-- Recovery UI -->
+    <string name="backup_recovery_required_title">Kailangan ng Recovery sa Naputol na Restore</string>
+    <string name="backup_recovery_required_body">May nakaraang restore na naputol bago matapos. Pansamantalang naka-pause ang paggawa at pag-import ng backup hanggang sa makumpleto ang recovery upang maprotektahan ang iyong data.</string>
+    <string name="backup_recover_action">I-recover ang Naputol na Restore</string>
+    <string name="backup_recovery_in_progress">Sinusuri at nire-recover ang naputol na restore…</string>
+    <string name="backup_recovery_resumed_title">Nakumpleto ang Naputol na Restore</string>
+    <string name="backup_recovery_resumed_body">Maayos na natapos ang naputol na merge restore nang walang doble (%1$d poster, %2$d draft, %3$d background).</string>
+    <string name="backup_recovery_rolled_back_title">Na-roll Back ang Naputol na Restore</string>
+    <string name="backup_recovery_rolled_back_body">Ligtas na nilinis ang mga hindi natapos na file. Nanatiling buo ang lahat ng dati mong tala sa studio.</string>
+    <string name="backup_recovery_quarantined_title">Nilinis ang Sirang Tala ng Recovery</string>
+    <string name="backup_recovery_quarantined_body">Ligtas na inihiwalay ang hindi mabasa na tala ng recovery. Walang binago sa iyong mga poster, draft, o background.</string>
+    <string name="backup_recovery_failed_title">Hindi Natapos ang Restore Recovery</string>
+    <string name="backup_recovery_failed_body">Hindi awtomatikong nakumpleto ang recovery, ngunit ligtas at hindi nagalaw ang iyong mga naka-save na poster, draft, at background.</string>
+
+    <!-- Progress Stages -->
+    <string name="backup_progress_export_collecting">Kinokolekta ang mga poster, draft, at na-import na background…</string>
+    <string name="backup_progress_export_validating">Sinusuri ang mga na-import na larawan ng background…</string>
+    <string name="backup_progress_export_serializing">Inihahanda ang eksaktong teksto ng talata at metadata…</string>
+    <string name="backup_progress_export_writing">Isinusulat ang offline backup ZIP archive…</string>
+    <string name="backup_progress_export_verifying">Sinusuri ang checksum integrity ng natapos na archive…</string>
+    <string name="backup_progress_inspect_opening">Binubuksan ang napiling backup archive…</string>
+    <string name="backup_progress_inspect_scanning">Sinusuri ang kaligtasan at laki ng archive…</string>
+    <string name="backup_progress_inspect_manifest">Sinusuri ang compatibility ng backup manifest…</string>
+    <string name="backup_progress_inspect_data">Sinusuri ang checksum ng dataset ng talata…</string>
+    <string name="backup_progress_inspect_assets">Sinusuri ang mga na-import na background (%1$d / %2$d)…</string>
+    <string name="backup_progress_restore_preparing">Inihahanda ang merge-only restoration…</string>
+    <string name="backup_progress_restore_validating">Muling sinusuri ang integridad ng archive bago mag-restore…</string>
+    <string name="backup_progress_restore_planning">Pinaplano ang paglaktaw sa mga doble at pag-remap ng ID…</string>
+    <string name="backup_progress_restore_assets">Ini-install ang mga larawan ng background (%1$d / %2$d)…</string>
+    <string name="backup_progress_restore_posters">Isinasama ang mga naka-save na poster sa lokal na database…</string>
+    <string name="backup_progress_restore_drafts">Isinasama ang mga hindi aktibong draft sa lokal na database…</string>
+    <string name="backup_progress_restore_preferences">Inilalapat ang pinahintulutang mga kagustuhan sa studio…</string>
+    <string name="backup_progress_restore_verifying">Sinusuri ang mga na-restore na tala, sanggunian, at hash…</string>
+
+    <!-- Export & Restore Result Feedback -->
+    <string name="backup_export_success_title">Nagawa at Nasuri ang Backup</string>
+    <string name="backup_export_success_body">Format v%1$d • %2$d poster, %3$d draft, %4$d na-import na background (%5$s).</string>
+    <string name="backup_export_cancelled_msg">Kinansela ang pagpili ng paglalagyan ng backup. Walang archive na isinulat.</string>
+    <string name="backup_import_cancelled_msg">Kinansela ang pagpili ng backup file.</string>
+    <string name="backup_restore_success_title">Nakumpleto ang Merge Restore</string>
+    <string name="backup_restore_success_body">Naidagdag ang %1$d poster, %2$d hindi aktibong draft, at %3$d background. Nilaktawan ang %4$d doble at binigyan ng bagong ID ang %5$d nagkaparehong ID.</string>
+    <string name="backup_restore_prefs_applied_note">Na-restore ang pinahintulutang mga kagustuhan sa studio.</string>
+    <string name="backup_restore_prefs_preserved_note">Napanatiling walang pagbabago ang kasalukuyang mga kagustuhan sa studio.</string>
+    <string name="backup_restore_active_draft_kept_note">Nananatiling aktibo at hindi nagalaw ang iyong kasalukuyang aktibong draft.</string>
+
+    <!-- Inspection & Restore Preview Sheet -->
+    <string name="backup_preview_sheet_title">Pagsusuri ng Backup at Preview ng Restore</string>
+    <string name="backup_preview_status_valid">Wastong Backup</string>
+    <string name="backup_preview_status_warnings">Wasto ngunit May Babala</string>
+    <string name="backup_preview_status_invalid">Hindi Wasto o Hindi Ligtas na Backup</string>
+    <string name="backup_preview_status_unsupported">Hindi Suportadong Bersyon ng Backup</string>
+    <string name="backup_preview_meta_version">Format ng Backup v%1$d</string>
+    <string name="backup_preview_meta_app_version">Bersyon ng App %1$s</string>
+    <string name="backup_preview_meta_created">Nilikha: %1$s</string>
+    <string name="backup_preview_merge_only_title">Patakarang Merge-Only (Walang Mabubura)</string>
+    <string name="backup_preview_merge_only_body">Mananatiling buo ang lahat ng dati mong poster, draft, at background. Ligtas na lalaktawan ang mga doble, bibigyan ng bagong ID ang magkatulad na ID, at mananatiling hindi aktibo ang mga na-import na draft.</string>
+    <string name="backup_preview_active_draft_protected">Mananatiling aktibo ang kasalukuyang aktibong draft</string>
+    <string name="backup_preview_no_active_draft">Mananatiling hindi aktibo ang mga na-restore na draft hanggang buksan mo</string>
+    <string name="backup_preview_counts_title">Buod ng Merge Preview</string>
+    <string name="backup_preview_row_posters">Mga Poster: %1$d idaragdag • %2$d doble nilaktawan • %3$d bagong ID</string>
+    <string name="backup_preview_row_drafts">Mga Draft: %1$d idaragdag • %2$d doble nilaktawan • %3$d bagong ID</string>
+    <string name="backup_preview_row_backgrounds">Mga Background: %1$d ii-install • %2$d muling gagamitin • %3$d bagong ID</string>
+    <string name="backup_preview_prefs_section_title">Mga Kagustuhan sa Studio</string>
+    <string name="backup_preview_prefs_summary">Laman ng backup — Tema: %1$s • Sukat: %2$s • Wika: %3$s</string>
+    <string name="backup_preview_prefs_checkbox_label">I-restore ang Mga Kagustuhan (Opsyonal)</string>
+    <string name="backup_preview_prefs_checkbox_helper">Hindi naka-check bilang default. Hayaang walang check upang mapanatili ang kasalukuyang tema, aspect ratio, at wika.</string>
+    <string name="backup_preview_warnings_title">Mga Babala</string>
+    <string name="backup_preview_errors_title">Mga Pumipigil na Isyu</string>
+    <string name="backup_preview_notes_title">Karagdagang Tala</string>
+    <string name="backup_preview_restore_button">I-restore ang Backup</string>
+
+    <!-- Explicit Restore Confirmation Dialog -->
+    <string name="backup_confirm_dialog_title">Kumpirmahin ang Merge Restore?</string>
+    <string name="backup_confirm_dialog_body">Idagdag ang %1$d poster, %2$d hindi aktibong draft, at %3$d na-import na background sa iyong studio? Hindi mapapalitan o mabubura ang mga dati mong poster, draft, at aktibong draft.</string>
+    <string name="backup_confirm_dialog_remapped_note">• %1$d magkaparehong ID ang ligtas na ia-import gamit ang mga bagong ID.</string>
+    <string name="backup_confirm_dialog_prefs_on">• NAKA-ON ang I-restore ang Mga Kagustuhan: ia-update ang tema, default ratio, at default na wika mula sa backup na ito.</string>
+    <string name="backup_confirm_dialog_prefs_off">• NAKA-OFF ang I-restore ang Mga Kagustuhan: mananatiling walang pagbabago ang kasalukuyang mga kagustuhan sa studio.</string>
+    <string name="backup_confirm_action">Kumpirmahin ang Restore</string>
+
+    <!-- Sanitized User-Facing Errors -->
+    <string name="backup_error_picker_unavailable">Hindi mabuksan ang system file picker sa device na ito.</string>
+    <string name="backup_error_permission_denied">Tinanggihan ang pahintulot sa storage para sa napiling file o folder.</string>
+    <string name="backup_error_insufficient_storage">Hindi sapat ang bakanteng storage ng device upang matapos ang backup.</string>
+    <string name="backup_error_export_destination">Hindi mabuksan ang napiling paglalagyan upang isulat ang backup archive.</string>
+    <string name="backup_error_export_missing_asset">May isa o higit pang na-import na background file na hindi mabasa mula sa storage ng app.</string>
+    <string name="backup_error_export_verify">Nabigo ang pagsusuri ng integridad ng backup pagkatapos isulat. Pakisubukan sa ibang lokasyon.</string>
+    <string name="backup_error_export_generic">Hindi magawa ang backup archive. Nanatiling ligtas ang mga tala sa studio.</string>
+    <string name="backup_error_inspect_unreadable">Hindi mabuksan o mabasa ang napiling backup file.</string>
+    <string name="backup_error_inspect_invalid">Ang napiling file ay hindi wasto o hindi ligtas na backup archive ng Bible Verse Poster Studio.</string>
+    <string name="backup_error_archive_changed">Nagbago o hindi na mabasa ang napiling backup file mula nang suriin ito. Piliin ito muli.</string>
+    <string name="backup_error_restore_confirmation">Kinakailangan ang malinaw na kumpirmasyon bago isama ang mga tala ng backup.</string>
+    <string name="backup_error_restore_pending_recovery">Kailangan munang tapusin ang recovery ng nakaraang naputol na restore bago magsimula ng bago.</string>
+    <string name="backup_error_restore_assets">Hindi na-install ang mga background ng backup. Nilinis ang mga pansamantalang file at walang nagbago sa dati mong data.</string>
+    <string name="backup_error_restore_database">Nabigo ang pagsasama sa database at maayos itong na-roll back. Walang binagong umiiral na tala.</string>
+    <string name="backup_error_restore_prefs_rolled_back">Matagumpay na naisama ang mga poster, draft, at background, ngunit nabigo ang pag-restore ng mga kagustuhan; naibalik ang dati mong mga kagustuhan.</string>
+    <string name="backup_error_restore_prefs_failed">Matagumpay na naisama ang mga poster, draft, at background, ngunit nabigo ang pag-update ng mga kagustuhan sa studio.</string>
+    <string name="backup_error_restore_verification">May nakitang hindi tugma pagkatapos ng restore. Pakisuri ang iyong library.</string>
+    <string name="backup_error_restore_journal">Hindi maayos na na-update ang lokal na tala ng recovery.</string>
+    <string name="backup_error_restore_generic">Ligtas na huminto ang restore nang hindi binubura o pinapalitan ang mga dati mong tala.</string>
+    <string name="backup_error_cancelled">Kinansela ang operasyon bago ito matapos.</string>
+</resources>

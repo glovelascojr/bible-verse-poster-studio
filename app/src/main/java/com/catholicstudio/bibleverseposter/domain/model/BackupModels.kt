@@ -124,6 +124,13 @@ data class BackupExportResult(
     val destinationUri: String
 )
 
+data class BackupLocalSummary(
+    val posterCount: Int = 0,
+    val draftCount: Int = 0,
+    val importedBackgroundCount: Int = 0,
+    val backupFormatVersion: Int = BackupFormatSpec.CURRENT_FORMAT_VERSION
+)
+
 sealed class BackupExportException(message: String, cause: Throwable? = null) :
     Exception(message, cause) {
 

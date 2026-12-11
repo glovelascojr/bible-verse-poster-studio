@@ -7,16 +7,21 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterDraftSummary
 import com.catholicstudio.bibleverseposter.domain.model.PosterSortOption
 import com.catholicstudio.bibleverseposter.domain.repository.PosterRepository
 import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
+import com.catholicstudio.bibleverseposter.ui.components.UiErrorSanitizer
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class MyPostersViewModel(
-    private val posterRepository: PosterRepository
+    private val posterRepository: PosterRepository,
+    private val computeDispatcher: CoroutineDispatcher? = null
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
@@ -24,13 +29,20 @@ class MyPostersViewModel(
     private val sortOption = MutableStateFlow(PosterSortOption.RECENTLY_MODIFIED)
     private val dialogState = MutableStateFlow(LibraryDialogState())
 
-    val uiState: StateFlow<MyPostersUiState> = combine(
+    private data class FilteredPostersSnapshot(
+        val totalCount: Int = 0,
+        val searchQuery: String = "",
+        val favoritesOnly: Boolean = false,
+        val sortOption: PosterSortOption = PosterSortOption.RECENTLY_MODIFIED,
+        val visiblePosters: List<PosterDraftSummary> = emptyList()
+    )
+
+    private val filteredSortedFlow = combine(
         posterRepository.observeRecentPosters(),
         searchQuery,
         favoritesOnly,
-        sortOption,
-        dialogState
-    ) { posters, query, onlyFavs, sort, dialogs ->
+        sortOption
+    ) { posters, query, onlyFavs, sort ->
         val trimmed = query.trim()
         val filtered = posters.filter { item ->
             val matchesFav = !onlyFavs || item.isFavorite
@@ -50,12 +62,27 @@ class MyPostersViewModel(
                     .thenByDescending { it.id }
             )
         }
-        MyPostersUiState(
-            totalPosterCount = posters.size,
+        FilteredPostersSnapshot(
+            totalCount = posters.size,
             searchQuery = query,
             favoritesOnly = onlyFavs,
             sortOption = sort,
-            visiblePosters = sorted,
+            visiblePosters = sorted
+        )
+    }.let { flow ->
+        computeDispatcher?.let { flow.flowOn(it) } ?: flow
+    }
+
+    val uiState: StateFlow<MyPostersUiState> = combine(
+        filteredSortedFlow,
+        dialogState
+    ) { snapshot, dialogs ->
+        MyPostersUiState(
+            totalPosterCount = snapshot.totalCount,
+            searchQuery = snapshot.searchQuery,
+            favoritesOnly = snapshot.favoritesOnly,
+            sortOption = snapshot.sortOption,
+            visiblePosters = snapshot.visiblePosters,
             renameTarget = dialogs.renameTarget,
             renameInputText = dialogs.renameInputText,
             renameError = dialogs.renameError,
@@ -85,7 +112,12 @@ class MyPostersViewModel(
             posterRepository.toggleFavorite(poster.id, !poster.isFavorite)
                 .onFailure { err ->
                     dialogState.update {
-                        it.copy(feedbackMessage = err.message ?: "Unable to update favorite status.")
+                        it.copy(
+                            feedbackMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to update favorite status."
+                            )
+                        )
                     }
                 }
         }
@@ -135,7 +167,10 @@ class MyPostersViewModel(
                 .onFailure { err ->
                     dialogState.update {
                         it.copy(
-                            renameError = err.message ?: "Unable to rename poster."
+                            renameError = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to rename poster."
+                            )
                         )
                     }
                 }
@@ -152,7 +187,12 @@ class MyPostersViewModel(
                 }
                 .onFailure { err ->
                     dialogState.update {
-                        it.copy(feedbackMessage = err.message ?: "Unable to duplicate poster.")
+                        it.copy(
+                            feedbackMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to duplicate poster."
+                            )
+                        )
                     }
                 }
         }
@@ -183,7 +223,10 @@ class MyPostersViewModel(
                     dialogState.update {
                         it.copy(
                             deleteTarget = null,
-                            feedbackMessage = err.message ?: "Unable to delete poster."
+                            feedbackMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to delete poster."
+                            )
                         )
                     }
                 }
@@ -203,11 +246,12 @@ class MyPostersViewModel(
     )
 
     class Factory(
-        private val posterRepository: PosterRepository
+        private val posterRepository: PosterRepository,
+        private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MyPostersViewModel(posterRepository) as T
+            return MyPostersViewModel(posterRepository, computeDispatcher) as T
         }
     }
 }

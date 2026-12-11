@@ -388,7 +388,8 @@ fun StockBrowserScreen(
 
                     items(
                         items = uiState.items,
-                        key = { it.stableId }
+                        key = { it.stableId },
+                        contentType = { "stock_card" }
                     ) { image ->
                         StockImageGridCard(
                             image = image,

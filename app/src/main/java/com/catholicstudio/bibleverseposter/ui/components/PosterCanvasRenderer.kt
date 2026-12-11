@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.catholicstudio.bibleverseposter.domain.model.BackgroundAdjustmentsConfig
 import com.catholicstudio.bibleverseposter.domain.model.PosterBackgroundItem
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
 import com.catholicstudio.bibleverseposter.domain.model.PosterEditorState
@@ -68,6 +69,12 @@ import com.catholicstudio.bibleverseposter.domain.stock.StockProviderComplianceP
 import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
 import com.catholicstudio.bibleverseposter.ui.screens.stock.rememberEphemeralStockImageLoader
 import kotlin.math.roundToInt
+
+private val GUIDE_DASH_EFFECT = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+private val SELECTION_DASH_EFFECT = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+private val FALLBACK_BG_GRADIENT = Brush.linearGradient(
+    colors = listOf(Color(0xFF441320), Color(0xFF231317))
+)
 
 @Immutable
 internal data class MeasuredTextBlock(
@@ -123,11 +130,14 @@ fun PosterCanvasSurface(
         val canvasHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val referenceBaseWidthPx = with(density) { 360.dp.toPx() }.coerceAtLeast(1f)
         val scaleFactor = (canvasWidthPx / referenceBaseWidthPx).coerceIn(0.20f, 10.0f)
+        val backgroundAdjustments = remember(editorState.backgroundAdjustments) {
+            editorState.backgroundAdjustments.clamped()
+        }
 
         // 1. Background layer with non-destructive adjustments (scale, pan, brightness, blur, tint)
         PosterAdjustedBackgroundLayer(
             backgroundItem = backgroundItem,
-            editorState = editorState,
+            adjustments = backgroundAdjustments,
             canvasWidthPx = canvasWidthPx,
             canvasHeightPx = canvasHeightPx,
             stockReloadTrigger = stockReloadTrigger,
@@ -284,14 +294,13 @@ private enum class GestureMode {
 @Composable
 private fun PosterAdjustedBackgroundLayer(
     backgroundItem: PosterBackgroundItem?,
-    editorState: PosterEditorState,
+    adjustments: BackgroundAdjustmentsConfig,
     canvasWidthPx: Float,
     canvasHeightPx: Float,
     stockReloadTrigger: Int,
     maxBitmapEdgePx: Int = 1080,
     modifier: Modifier = Modifier
 ) {
-    val adjustments = editorState.backgroundAdjustments.clamped()
     val blurModifier = if (adjustments.blurRadiusDp > 0.25f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier.blur(
             radius = adjustments.blurRadiusDp.dp,
@@ -454,11 +463,7 @@ private fun PosterAdjustedBackgroundLayer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFF441320), Color(0xFF231317))
-                                )
-                            )
+                            .background(FALLBACK_BG_GRADIENT)
                     )
                 }
             }
@@ -798,14 +803,13 @@ private fun DrawScope.drawPosterForegroundAndText(
     // G. Alignment snap guides & active selection box with resize handle
     if (showAlignmentGuides) {
         val guideColor = Color(0xFFF4D37C)
-        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
         if (snapVerticalCenter) {
             drawLine(
                 color = guideColor.copy(alpha = 0.85f),
                 start = Offset(w * 0.5f, 0f),
                 end = Offset(w * 0.5f, h),
                 strokeWidth = 2f,
-                pathEffect = dashEffect
+                pathEffect = GUIDE_DASH_EFFECT
             )
         }
         if (snapHorizontalCenter) {
@@ -814,7 +818,7 @@ private fun DrawScope.drawPosterForegroundAndText(
                 start = Offset(0f, h * 0.5f),
                 end = Offset(w, h * 0.5f),
                 strokeWidth = 2f,
-                pathEffect = dashEffect
+                pathEffect = GUIDE_DASH_EFFECT
             )
         }
     }
@@ -831,7 +835,7 @@ private fun DrawScope.drawPosterForegroundAndText(
             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
             style = Stroke(
                 width = 1.6.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                pathEffect = SELECTION_DASH_EFFECT
             )
         )
         // Bottom-right width resize handle

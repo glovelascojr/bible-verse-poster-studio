@@ -132,7 +132,7 @@ fun BackgroundThemesScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                 StudioSectionHeader(
                     title = stringResource(R.string.themes_screen_title),
                     subtitle = stringResource(R.string.themes_screen_subtitle),
@@ -140,7 +140,7 @@ fun BackgroundThemesScreen(
                 )
             }
 
-            item(key = "search_and_import", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "search_and_import", span = { GridItemSpan(maxLineSpan) }, contentType = "search_and_import") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = uiState.searchQuery,
@@ -242,7 +242,7 @@ fun BackgroundThemesScreen(
                 }
             }
 
-            item(key = "category_chips", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "category_chips", span = { GridItemSpan(maxLineSpan) }, contentType = "category_chips") {
                 LazyRow(
                     modifier = Modifier.testTag("themes_chip_row"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -353,7 +353,7 @@ fun BackgroundThemesScreen(
             }
 
             if (uiState.visibleItems.isEmpty()) {
-                item(key = "empty_state", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "empty_state", span = { GridItemSpan(maxLineSpan) }, contentType = "empty_state") {
                     val isEmptyImported = uiState.selectedFilter == BackgroundFilter.IMPORTED &&
                         uiState.importedCount == 0 &&
                         uiState.searchQuery.isBlank()
@@ -365,7 +365,8 @@ fun BackgroundThemesScreen(
             } else {
                 items(
                     items = uiState.visibleItems,
-                    key = { it.id }
+                    key = { it.id },
+                    contentType = { "background_card" }
                 ) { item ->
                     val isSelected = item.id == uiState.selectedBackgroundId
                     BackgroundGridCard(
@@ -377,7 +378,7 @@ fun BackgroundThemesScreen(
                 }
             }
 
-            item(key = "footer_note", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "footer_note", span = { GridItemSpan(maxLineSpan) }, contentType = "footer_note") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium,

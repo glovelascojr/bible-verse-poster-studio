@@ -19,6 +19,9 @@ import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingServ
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
 import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
 import com.catholicstudio.bibleverseposter.ui.components.ExportSheetState
+import com.catholicstudio.bibleverseposter.ui.components.UiErrorSanitizer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -115,7 +118,12 @@ class PosterDetailViewModel(
             posterRepository.toggleFavorite(poster.id, !poster.isFavorite)
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(feedbackMessage = err.message ?: "Unable to update favorite status.")
+                        it.copy(
+                            feedbackMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to update favorite status."
+                            )
+                        )
                     }
                 }
         }
@@ -164,7 +172,12 @@ class PosterDetailViewModel(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(renameError = err.message ?: "Unable to rename poster.")
+                        it.copy(
+                            renameError = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to rename poster."
+                            )
+                        )
                     }
                 }
         }
@@ -182,7 +195,12 @@ class PosterDetailViewModel(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(feedbackMessage = err.message ?: "Unable to duplicate poster.")
+                        it.copy(
+                            feedbackMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to duplicate poster."
+                            )
+                        )
                     }
                 }
         }
@@ -209,7 +227,10 @@ class PosterDetailViewModel(
                     _uiState.update {
                         it.copy(
                             showDeleteDialog = false,
-                            feedbackMessage = err.message ?: "Unable to delete poster."
+                            feedbackMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to delete poster."
+                            )
                         )
                     }
                 }
@@ -240,7 +261,13 @@ class PosterDetailViewModel(
     }
 
     fun onDismissExportSheet() {
+        val abandonedFile = pendingDocumentFile
         pendingDocumentFile = null
+        if (abandonedFile != null) {
+            viewModelScope.launch {
+                storageManager?.deleteManagedFile(abandonedFile.absolutePath)
+            }
+        }
         _uiState.update {
             it.copy(
                 exportSheetState = it.exportSheetState.copy(
@@ -301,7 +328,11 @@ class PosterDetailViewModel(
                         }
                     }
                     is PicturesExportOutcome.RequiresDocumentPicker -> {
+                        val previousPending = pendingDocumentFile
                         pendingDocumentFile = outcome.managedPngFile
+                        if (previousPending != null && previousPending != outcome.managedPngFile) {
+                            storage.deleteManagedFile(previousPending.absolutePath)
+                        }
                         _uiState.update {
                             it.copy(
                                 exportSheetState = it.exportSheetState.copy(
@@ -317,7 +348,10 @@ class PosterDetailViewModel(
                     it.copy(
                         exportSheetState = it.exportSheetState.copy(
                             isExporting = false,
-                            errorMessage = err.message ?: "Unable to export PNG image."
+                            errorMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to export PNG image."
+                            )
                         )
                     )
                 }
@@ -342,6 +376,7 @@ class PosterDetailViewModel(
                     )
                 )
             }
+            var stagedFileForAttempt: File? = null
             runCatching {
                 verifyStockComplianceBeforeAction(state.backgroundItem)?.let { reason ->
                     throw IllegalStateException(reason)
@@ -354,6 +389,7 @@ class PosterDetailViewModel(
                         dimensions = dimensions,
                         forTemporaryShareCache = false
                     )
+                stagedFileForAttempt = managedFile
                 pendingDocumentFile = null
                 storage.copyPngToDocumentUri(managedFile, destinationUri)
                 managedFile
@@ -373,12 +409,19 @@ class PosterDetailViewModel(
                     )
                 }
             }.onFailure { err ->
+                val abandonedFile = stagedFileForAttempt ?: pendingDocumentFile
                 pendingDocumentFile = null
+                if (abandonedFile != null) {
+                    storage.deleteManagedFile(abandonedFile.absolutePath)
+                }
                 _uiState.update {
                     it.copy(
                         exportSheetState = it.exportSheetState.copy(
                             isExporting = false,
-                            errorMessage = err.message ?: "Unable to save PNG to selected folder."
+                            errorMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to save PNG to selected folder."
+                            )
                         )
                     )
                 }
@@ -439,7 +482,10 @@ class PosterDetailViewModel(
                     it.copy(
                         exportSheetState = it.exportSheetState.copy(
                             isSharing = false,
-                            errorMessage = err.message ?: "Unable to share poster PNG."
+                            errorMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to share poster PNG."
+                            )
                         )
                     )
                 }
@@ -509,6 +555,17 @@ class PosterDetailViewModel(
             metadata.attributionText
         } else {
             null
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        val abandonedFile = pendingDocumentFile
+        pendingDocumentFile = null
+        if (abandonedFile != null) {
+            CoroutineScope(Dispatchers.IO).launch {
+                storageManager?.deleteManagedFile(abandonedFile.absolutePath)
+            }
         }
     }
 

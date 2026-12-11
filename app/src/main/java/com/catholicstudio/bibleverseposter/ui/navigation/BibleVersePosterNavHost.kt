@@ -5,9 +5,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -29,6 +33,7 @@ import com.catholicstudio.bibleverseposter.ui.screens.library.MyPostersScreen
 import com.catholicstudio.bibleverseposter.ui.screens.library.MyPostersViewModel
 import com.catholicstudio.bibleverseposter.ui.screens.library.PosterDetailScreen
 import com.catholicstudio.bibleverseposter.ui.screens.library.PosterDetailViewModel
+import com.catholicstudio.bibleverseposter.ui.screens.settings.BackupRestoreViewModel
 import com.catholicstudio.bibleverseposter.ui.screens.settings.SettingsScreen
 import com.catholicstudio.bibleverseposter.ui.screens.settings.SettingsViewModel
 import com.catholicstudio.bibleverseposter.ui.screens.stock.StockBrowserScreen
@@ -573,12 +578,45 @@ fun BibleVersePosterNavHost(
             val settingsViewModel: SettingsViewModel = viewModel(
                 factory = SettingsViewModel.Factory(appContainer.preferencesRepository)
             )
+            val backupRestoreViewModel: BackupRestoreViewModel = viewModel(
+                factory = BackupRestoreViewModel.Factory(appContainer.backupRepository)
+            )
             val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+            val backupState by backupRestoreViewModel.uiState.collectAsStateWithLifecycle()
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            DisposableEffect(lifecycleOwner, backupRestoreViewModel) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        backupRestoreViewModel.refreshPendingRecoveryState()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
             SettingsScreen(
                 uiState = uiState,
                 onThemeModeSelected = settingsViewModel::onThemeModeSelected,
                 onDefaultLanguageSelected = settingsViewModel::onDefaultLanguageSelected,
-                onDefaultAspectRatioSelected = settingsViewModel::onDefaultAspectRatioSelected
+                onDefaultAspectRatioSelected = settingsViewModel::onDefaultAspectRatioSelected,
+                backupState = backupState,
+                onCreateBackupClicked = backupRestoreViewModel::onCreateBackupClicked,
+                onCreateDocumentPickerLaunched = backupRestoreViewModel::onCreateDocumentPickerLaunched,
+                onExportDestinationSelected = backupRestoreViewModel::onExportDestinationSelected,
+                onImportBackupClicked = backupRestoreViewModel::onImportBackupClicked,
+                onOpenDocumentPickerLaunched = backupRestoreViewModel::onOpenDocumentPickerLaunched,
+                onBackupArchiveSelected = backupRestoreViewModel::onBackupArchiveSelected,
+                onRecoverInterruptedRestoreClicked = backupRestoreViewModel::onRecoverInterruptedRestoreClicked,
+                onReportPickerUnavailable = backupRestoreViewModel::onReportPickerUnavailable,
+                onDismissBackupFeedback = backupRestoreViewModel::onDismissFeedback,
+                onDismissBackupPreview = backupRestoreViewModel::onDismissPreviewSheet,
+                onToggleRestorePreferences = backupRestoreViewModel::onToggleRestorePreferences,
+                onRequestRestoreConfirmation = backupRestoreViewModel::onRequestRestoreConfirmation,
+                onDismissRestoreConfirmation = backupRestoreViewModel::onDismissRestoreConfirmation,
+                onConfirmExecuteRestore = backupRestoreViewModel::onConfirmExecuteRestore
             )
         }
     }

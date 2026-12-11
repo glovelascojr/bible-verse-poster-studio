@@ -5,11 +5,13 @@ import com.catholicstudio.bibleverseposter.domain.model.BackupExportProgress
 import com.catholicstudio.bibleverseposter.domain.model.BackupExportResult
 import com.catholicstudio.bibleverseposter.domain.model.BackupInspectionPreview
 import com.catholicstudio.bibleverseposter.domain.model.BackupInspectionProgress
+import com.catholicstudio.bibleverseposter.domain.model.BackupLocalSummary
 import com.catholicstudio.bibleverseposter.domain.model.RestoreConfirmationRequest
 import com.catholicstudio.bibleverseposter.domain.model.RestorePreview
 import com.catholicstudio.bibleverseposter.domain.model.RestoreProgress
 import com.catholicstudio.bibleverseposter.domain.model.RestoreRecoveryResult
 import com.catholicstudio.bibleverseposter.domain.model.RestoreResult
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -22,6 +24,10 @@ interface BackupRepository {
     val exportProgress: StateFlow<BackupExportProgress?>
     val inspectionProgress: StateFlow<BackupInspectionProgress?>
     val restoreProgress: StateFlow<RestoreProgress?>
+
+    fun observeLocalBackupSummary(): Flow<BackupLocalSummary>
+
+    suspend fun collectLocalBackupSummary(): Result<BackupLocalSummary>
 
     suspend fun createBackupToUri(
         destinationUri: Uri?,

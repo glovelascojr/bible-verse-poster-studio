@@ -196,7 +196,8 @@ fun AutoDesignPreviewOverlay(
                                     }
                                     itemsIndexed(
                                         items = batchVerification.candidates,
-                                        key = { _, item -> item.variationType.name }
+                                        key = { _, item -> item.variationType.name },
+                                        contentType = { _, _ -> "auto_design_candidate" }
                                     ) { index, candidate ->
                                         VariationPreviewChoiceCard(
                                             index = index + 1,
@@ -237,7 +238,8 @@ fun AutoDesignPreviewOverlay(
                                 }
                                 itemsIndexed(
                                     items = batchVerification.candidates,
-                                    key = { _, item -> item.variationType.name }
+                                    key = { _, item -> item.variationType.name },
+                                    contentType = { _, _ -> "auto_design_candidate" }
                                 ) { index, candidate ->
                                     VariationPreviewChoiceCard(
                                         index = index + 1,

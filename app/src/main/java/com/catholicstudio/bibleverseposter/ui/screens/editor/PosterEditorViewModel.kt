@@ -41,8 +41,10 @@ import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
 import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
 import com.catholicstudio.bibleverseposter.ui.components.ExportSheetState
 import com.catholicstudio.bibleverseposter.ui.components.PosterGeometryCalculator
+import com.catholicstudio.bibleverseposter.ui.components.UiErrorSanitizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -77,6 +79,7 @@ class PosterEditorViewModel(
     private val historyManager = EditorHistoryManager()
     private var saveJob: Job? = null
     private var autoDesignGenerationJob: Job? = null
+    private var stockReloadJob: Job? = null
     private var isContinuousGestureActive = false
     private var pendingDocumentFile: File? = null
 
@@ -677,7 +680,10 @@ class PosterEditorViewModel(
                 _uiState.update {
                     it.copy(
                         isSavingToLibrary = false,
-                        savePosterError = err.message ?: "Unable to save poster to library."
+                        savePosterError = UiErrorSanitizer.sanitize(
+                            err.message,
+                            "Unable to save poster to library."
+                        )
                     )
                 }
             }
@@ -710,7 +716,13 @@ class PosterEditorViewModel(
     }
 
     fun onDismissExportSheet() {
+        val abandonedFile = pendingDocumentFile
         pendingDocumentFile = null
+        if (abandonedFile != null) {
+            viewModelScope.launch {
+                storageManager?.deleteManagedFile(abandonedFile.absolutePath)
+            }
+        }
         _uiState.update {
             it.copy(
                 exportSheetState = it.exportSheetState.copy(
@@ -777,7 +789,11 @@ class PosterEditorViewModel(
                         }
                     }
                     is PicturesExportOutcome.RequiresDocumentPicker -> {
+                        val previousPending = pendingDocumentFile
                         pendingDocumentFile = outcome.managedPngFile
+                        if (previousPending != null && previousPending != outcome.managedPngFile) {
+                            storage.deleteManagedFile(previousPending.absolutePath)
+                        }
                         _uiState.update {
                             it.copy(
                                 exportSheetState = it.exportSheetState.copy(
@@ -793,7 +809,10 @@ class PosterEditorViewModel(
                     it.copy(
                         exportSheetState = it.exportSheetState.copy(
                             isExporting = false,
-                            errorMessage = err.message ?: "Unable to export PNG image."
+                            errorMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to export PNG image."
+                            )
                         )
                     )
                 }
@@ -818,6 +837,7 @@ class PosterEditorViewModel(
                     )
                 )
             }
+            var stagedFileForAttempt: File? = null
             runCatching {
                 verifyStockComplianceBeforeAction(state.selectedBackground)?.let { reason ->
                     throw IllegalStateException(reason)
@@ -831,6 +851,7 @@ class PosterEditorViewModel(
                         dimensions = dimensions,
                         forTemporaryShareCache = false
                     )
+                stagedFileForAttempt = managedFile
                 pendingDocumentFile = null
                 storage.copyPngToDocumentUri(managedFile, destinationUri)
                 managedFile
@@ -853,12 +874,19 @@ class PosterEditorViewModel(
                     )
                 }
             }.onFailure { err ->
+                val abandonedFile = stagedFileForAttempt ?: pendingDocumentFile
                 pendingDocumentFile = null
+                if (abandonedFile != null) {
+                    storage.deleteManagedFile(abandonedFile.absolutePath)
+                }
                 _uiState.update {
                     it.copy(
                         exportSheetState = it.exportSheetState.copy(
                             isExporting = false,
-                            errorMessage = err.message ?: "Unable to save PNG to selected folder."
+                            errorMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to save PNG to selected folder."
+                            )
                         )
                     )
                 }
@@ -917,7 +945,10 @@ class PosterEditorViewModel(
                     it.copy(
                         exportSheetState = it.exportSheetState.copy(
                             isSharing = false,
-                            errorMessage = err.message ?: "Unable to share poster PNG."
+                            errorMessage = UiErrorSanitizer.sanitize(
+                                err.message,
+                                "Unable to share poster PNG."
+                            )
                         )
                     )
                 }
@@ -1276,7 +1307,10 @@ class PosterEditorViewModel(
                 throw ce
             } catch (t: Throwable) {
                 AutoDesignGenerationResult.Failure(
-                    reason = t.message ?: "Unable to compose automatic layout variations.",
+                    reason = UiErrorSanitizer.sanitize(
+                        t.message,
+                        "Unable to compose automatic layout variations."
+                    ),
                     failureCode = AutoDesignFailureCode.INVALID_CANVAS_GEOMETRY
                 )
             }
@@ -1541,7 +1575,8 @@ class PosterEditorViewModel(
             }
             return
         }
-        viewModelScope.launch {
+        stockReloadJob?.cancel()
+        stockReloadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isReloadingStockBackground = true,
@@ -1567,8 +1602,10 @@ class PosterEditorViewModel(
                     it.copy(
                         stockBackgroundAvailable = false,
                         isReloadingStockBackground = false,
-                        stockBackgroundStatusMessage = err.message
-                            ?: "${metadata.provider.displayName} background is currently unavailable."
+                        stockBackgroundStatusMessage = UiErrorSanitizer.sanitize(
+                            err.message,
+                            "${metadata.provider.displayName} background is currently unavailable."
+                        )
                     )
                 }
             }
@@ -1632,6 +1669,14 @@ class PosterEditorViewModel(
         super.onCleared()
         saveJob?.cancel()
         autoDesignGenerationJob?.cancel()
+        stockReloadJob?.cancel()
+        val abandonedFile = pendingDocumentFile
+        pendingDocumentFile = null
+        if (abandonedFile != null) {
+            CoroutineScope(Dispatchers.IO).launch {
+                storageManager?.deleteManagedFile(abandonedFile.absolutePath)
+            }
+        }
     }
 
     class Factory(
