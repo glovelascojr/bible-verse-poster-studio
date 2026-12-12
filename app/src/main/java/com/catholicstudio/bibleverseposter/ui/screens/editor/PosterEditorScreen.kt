@@ -770,7 +770,7 @@ private fun EditorControlsPane(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     },
-                    label = { Text("5 Previews") }
+                    label = { Text(stringResource(R.string.editor_auto_design_quick_label)) }
                 )
             }
             item(key = "block_label") {

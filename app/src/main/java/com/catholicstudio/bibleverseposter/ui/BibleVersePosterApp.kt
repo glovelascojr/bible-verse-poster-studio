@@ -4,9 +4,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -161,53 +165,59 @@ fun BibleVersePosterApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
                     ) {
                         NavigationRail(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             windowInsets = WindowInsets(0, 0, 0, 0)
                         ) {
-                            StudioDestination.entries.forEach { destination ->
-                                val selected = currentDestination
-                                    ?.hierarchy
-                                    ?.any {
-                                        it.route == destination.route ||
-                                            (destination == StudioDestination.CREATE_POSTER &&
-                                                it.route?.startsWith(ROUTE_STAGE_PREVIEW_PREFIX) == true) ||
-                                            (destination == StudioDestination.BACKGROUND_THEMES &&
-                                                it.route == ROUTE_STOCK_BROWSER) ||
-                                            (destination == StudioDestination.MY_POSTERS &&
-                                                it.route?.startsWith(ROUTE_POSTER_DETAIL_PREFIX) == true)
-                                    } == true
-                                val label = stringResource(destination.labelRes)
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { onSelectDestination(destination) },
-                                    modifier = Modifier.testTag(destination.testTag),
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) {
-                                                destination.selectedIcon
-                                            } else {
-                                                destination.unselectedIcon
-                                            },
-                                            contentDescription = label
+                            Column(
+                                modifier = Modifier.verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                StudioDestination.entries.forEach { destination ->
+                                    val selected = currentDestination
+                                        ?.hierarchy
+                                        ?.any {
+                                            it.route == destination.route ||
+                                                (destination == StudioDestination.CREATE_POSTER &&
+                                                    it.route?.startsWith(ROUTE_STAGE_PREVIEW_PREFIX) == true) ||
+                                                (destination == StudioDestination.BACKGROUND_THEMES &&
+                                                    it.route == ROUTE_STOCK_BROWSER) ||
+                                                (destination == StudioDestination.MY_POSTERS &&
+                                                    it.route?.startsWith(ROUTE_POSTER_DETAIL_PREFIX) == true)
+                                        } == true
+                                    val label = stringResource(destination.labelRes)
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { onSelectDestination(destination) },
+                                        modifier = Modifier.testTag(destination.testTag),
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) {
+                                                    destination.selectedIcon
+                                                } else {
+                                                    destination.unselectedIcon
+                                                },
+                                                contentDescription = label
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                )
+                                }
                             }
                         }
                         VerticalDivider(
@@ -227,6 +237,7 @@ fun BibleVersePosterApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
                     )
                 }
             }

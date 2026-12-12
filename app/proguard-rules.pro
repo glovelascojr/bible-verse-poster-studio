@@ -1,21 +1,16 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Bible Verse Poster Studio - Release R8 / ProGuard Configuration
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Audited dependencies & components:
+# - Room (PosterDatabase + KSP-generated *_Impl): Covered by room-runtime consumer rules
+#   (-keep class * extends androidx.room.RoomDatabase { void <init>(); }).
+# - Serialization: Uses org.json.* and Moshi streaming JsonReader (no reflection adapters).
+# - ViewModels & DI: Manual AppContainer + explicit ViewModelProvider.Factory constructors.
+# - Navigation: Explicit route strings + NavType arguments (no @Serializable route reflection).
+# - Manifest components: MainActivity, BibleVersePosterApplication, and FileProvider are kept
+#   by AAPT2-generated manifest keep rules.
+# - Resource shrinking: All drawables, fonts, mipmaps, and XML configs (file_paths.xml,
+#   backup_rules.xml, data_extraction_rules.xml) are statically referenced.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve line numbers for release crash deobfuscation via R8 mapping while hiding local paths.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

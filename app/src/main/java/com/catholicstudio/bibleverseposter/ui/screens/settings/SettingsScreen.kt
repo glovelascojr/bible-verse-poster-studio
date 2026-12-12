@@ -247,11 +247,13 @@ fun SettingsScreen(
                     )
                     SettingsInfoRow(
                         label = stringResource(R.string.settings_version_label),
-                        value = stringResource(R.string.settings_version_value)
+                        value = BuildConfig.VERSION_NAME,
+                        valueTestTag = "settings_version_value"
                     )
                     SettingsInfoRow(
                         label = stringResource(R.string.settings_package_label),
-                        value = BuildConfig.APPLICATION_ID
+                        value = BuildConfig.APPLICATION_ID,
+                        valueTestTag = "settings_package_value"
                     )
                 }
             }
@@ -370,7 +372,8 @@ private fun ThemeOptionRow(
 @Composable
 private fun SettingsInfoRow(
     label: String,
-    value: String
+    value: String,
+    valueTestTag: String? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -392,7 +395,9 @@ private fun SettingsInfoRow(
                 text = value,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                modifier = Modifier
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .let { if (valueTestTag != null) it.testTag(valueTestTag) else it }
             )
         }
     }

@@ -297,7 +297,7 @@
     <string name="settings_about_title">About the App</string>
     <string name="settings_about_body">Bible Verse Poster Studio is an offline-first Catholic-inspired workshop for crafting Scripture posters with manual verse entry, curated backgrounds, and zero AI or mandatory cloud accounts.</string>
     <string name="settings_version_label">App Version</string>
-    <string name="settings_version_value">1.0.0</string>
+    <string name="settings_version_value">1.0</string>
     <string name="settings_package_label">Package ID</string>
 
     <!-- Stock Background Browser -->
@@ -379,6 +379,7 @@
     <string name="editor_open_auto_design_previews_cta">Preview 5 Auto-Design Variations</string>
     <string name="editor_auto_design_presets_subtitle">Generate and inspect 5 deterministic layout compositions tailored to your verse, background, and aspect ratio.</string>
     <string name="editor_auto_design_toolbar_cd">Preview 5 automatic design variations</string>
+    <string name="editor_auto_design_quick_label">5 Previews</string>
     <string name="auto_design_preview_title">Auto-Design Previews</string>
     <string name="auto_design_preview_back_cd">Close variation previews and return to editor</string>
     <string name="auto_design_preview_retry_cd">Regenerate design variations</string>
