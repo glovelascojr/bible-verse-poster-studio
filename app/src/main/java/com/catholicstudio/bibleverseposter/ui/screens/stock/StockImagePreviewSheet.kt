@@ -65,7 +65,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.catholicstudio.bibleverseposter.domain.model.StockImage
 import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.PixabayCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
@@ -148,11 +148,17 @@ fun StockImagePreviewSheet(
     var linkErrorMessage by remember(image.stableId) { mutableStateOf<String?>(null) }
 
     val policy = remember(image.provider) { compliancePolicyFor(image.provider) }
-    val formattedAttribution = remember(image) { policy.formatAttribution(image.attribution) }
+    val formattedAttribution = remember(image) {
+        if (policy is OpenverseCompliancePolicy) {
+            policy.formatAttributionWithLicense(image.attribution, image.licenseInfo.licenseName)
+        } else {
+            policy.formatAttribution(image.attribution)
+        }
+    }
     val previewUrlToRender = image.regularUrl ?: image.previewUrl
 
     fun openExternalSafeUrl(url: String) {
-        if (!StockUrlValidator.isAllowedHost(url, policy.allowedHostSuffixes)) {
+        if (!policy.isExternalLinkAllowed(url)) {
             linkErrorMessage = context.getString(R.string.stock_preview_link_error)
             return
         }
@@ -323,6 +329,7 @@ fun StockImagePreviewSheet(
 
             val profileUrl = image.attribution.photographerProfileUrl
             val sourceUrl = image.sourcePageUrl
+            val licenseUrl = image.licenseInfo.licenseUrl
             if (profileUrl != null || sourceUrl != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -373,6 +380,28 @@ fun StockImagePreviewSheet(
                 }
             }
 
+            if (licenseUrl != null) {
+                OutlinedButton(
+                    onClick = { openExternalSafeUrl(licenseUrl) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("stock_preview_license_link")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.stock_preview_open_license),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             if (linkErrorMessage != null) {
                 Text(
                     text = linkErrorMessage.orEmpty(),
@@ -381,10 +410,17 @@ fun StockImagePreviewSheet(
                 )
             }
 
-            val canContinueToEditor = policy.capabilities.allowsImageByteFetch ||
-                policy.capabilities.requiresHotlinkingForRemoteDisplay
+            val workspaceLicenseBlocked = image.provider == StockImageProvider.OPENVERSE &&
+                !image.licenseInfo.allowsOfflinePosterWorkspaceUse
+            val canContinueToEditor = (policy.capabilities.allowsImageByteFetch ||
+                policy.capabilities.requiresHotlinkingForRemoteDisplay) && !workspaceLicenseBlocked
 
             if (!canContinueToEditor) {
+                val restrictionMessageRes = if (workspaceLicenseBlocked) {
+                    R.string.stock_preview_openverse_restricted_notice
+                } else {
+                    R.string.stock_preview_policy_restriction_notice
+                }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -405,7 +441,7 @@ fun StockImagePreviewSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = stringResource(R.string.stock_preview_policy_restriction_notice),
+                            text = stringResource(restrictionMessageRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -508,8 +544,8 @@ private fun PreviewMetaRow(
 
 fun compliancePolicyFor(provider: StockImageProvider): StockProviderCompliancePolicy = when (provider) {
     StockImageProvider.PIXABAY -> PixabayCompliancePolicy
-    StockImageProvider.PEXELS -> PexelsCompliancePolicy
     StockImageProvider.UNSPLASH -> UnsplashCompliancePolicy
+    StockImageProvider.OPENVERSE -> OpenverseCompliancePolicy
 }
 
 fun parseHexOrDefault(hex: String?, fallback: Color): Color {

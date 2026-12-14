@@ -14,17 +14,17 @@ enum class StockImageProvider(
         requiresAttribution = true,
         requiresDownloadTracking = false
     ),
-    PEXELS(
-        id = "pexels",
-        displayName = "Pexels",
-        requiresAttribution = true,
-        requiresDownloadTracking = false
-    ),
     UNSPLASH(
         id = "unsplash",
         displayName = "Unsplash",
         requiresAttribution = true,
         requiresDownloadTracking = true
+    ),
+    OPENVERSE(
+        id = "openverse",
+        displayName = "Openverse",
+        requiresAttribution = true,
+        requiresDownloadTracking = false
     );
 
     companion object {
@@ -82,10 +82,18 @@ data class StockImageAttribution(
             val cleanName = photographerName?.trim()?.takeIf { it.isNotEmpty() }
             val cleanProfile = StockUrlValidator.sanitizeHttpsUrlOrNull(photographerProfileUrl)
             val cleanSourcePage = StockUrlValidator.sanitizeHttpsUrlOrNull(sourcePageUrl)
-            val credit = if (cleanName != null) {
-                "Photo by $cleanName on ${provider.displayName}"
-            } else {
-                "Photo from ${provider.displayName}"
+            val credit = when (provider) {
+                StockImageProvider.OPENVERSE -> if (cleanName != null) {
+                    "Image by $cleanName via Openverse"
+                } else {
+                    "Image via Openverse"
+                }
+                StockImageProvider.PIXABAY,
+                StockImageProvider.UNSPLASH -> if (cleanName != null) {
+                    "Photo by $cleanName on ${provider.displayName}"
+                } else {
+                    "Photo from ${provider.displayName}"
+                }
             }
             return StockImageAttribution(
                 photographerName = cleanName,

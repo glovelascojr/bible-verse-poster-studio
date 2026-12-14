@@ -18,7 +18,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRe
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResponse
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.data.repository.LocalDraftRepository
@@ -371,7 +371,7 @@ class AutoDesignApplyViewModelTest {
     }
 
     @Test
-    fun `applying design with unsplash pexels or pixabay preserves compliance metadata and triggers zero tracking or fetches`() = runTest(testDispatcher) {
+    fun `applying design with unsplash openverse or pixabay preserves compliance metadata and triggers zero tracking or fetches`() = runTest(testDispatcher) {
         val recordingClient = object : StockHttpClient {
             override val config = StockNetworkConfig()
             val requests = mutableListOf<StockHttpRequest>()
@@ -387,17 +387,17 @@ class AutoDesignApplyViewModelTest {
                     enabled = true,
                     authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("test-unsplash"))
                 ),
-                StockImageProvider.PEXELS to StockProviderRuntimeConfig(
-                    provider = StockImageProvider.PEXELS,
+                StockImageProvider.OPENVERSE to StockProviderRuntimeConfig(
+                    provider = StockImageProvider.OPENVERSE,
                     enabled = true,
-                    authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("test-pexels"))
+                    authMode = StockProviderAuthMode.PublicAnonymous
                 )
             )
         )
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 UnsplashProvider(configProvider, recordingClient),
-                PexelsProvider(configProvider, recordingClient),
+                OpenverseProvider(configProvider, recordingClient),
                 PixabayProvider(configProvider, recordingClient)
             )
         )
@@ -469,10 +469,10 @@ class AutoDesignApplyViewModelTest {
         assertTrue(preservedMeta!!.shouldRenderVisibleCredit)
         assertEquals("confirmed-insert-action-7c", preservedMeta.trackedActionId)
 
-        // Confirm Pixabay remains non-exportable and Pexels keeps visible attribution requirement
+        // Confirm Pixabay remains non-exportable and Openverse keeps visible attribution requirement
         assertFalse(StockProviderCompliancePolicy.forProvider(StockImageProvider.PIXABAY).capabilities.allowsExportEmbedding)
         assertFalse(StockProviderCompliancePolicy.forProvider(StockImageProvider.PIXABAY).capabilities.allowsImageByteFetch)
-        assertTrue(StockProviderCompliancePolicy.forProvider(StockImageProvider.PEXELS).capabilities.requiresAttribution)
+        assertTrue(StockProviderCompliancePolicy.forProvider(StockImageProvider.OPENVERSE).capabilities.requiresAttribution)
     }
 
     private class FakeBackgroundRepository : BackgroundRepository {

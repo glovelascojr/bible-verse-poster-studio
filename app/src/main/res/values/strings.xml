@@ -200,7 +200,7 @@
     <string name="themes_delete_confirm">Delete</string>
     <string name="themes_selection_saved_feedback">Selected “%1$s” for your current poster draft.</string>
     <string name="themes_import_success_feedback">Imported “%1$s” to your offline library.</string>
-    <string name="themes_footer_note">All 36 built-in designs work completely offline with zero AI-generated imagery. Attribution-safe Pixabay, Pexels, and Unsplash stock photo browsing is available in Browse Stock when configured.</string>
+    <string name="themes_footer_note">All 36 built-in designs work completely offline with zero AI-generated imagery. Attribution-safe Pixabay, Unsplash, and Openverse stock photo browsing is available in Browse Stock when enabled or configured.</string>
 
     <!-- My Posters Screen -->
     <string name="library_screen_title">My Posters</string>
@@ -300,13 +300,24 @@
     <string name="settings_version_value">1.0</string>
     <string name="settings_package_label">Package ID</string>
 
+    <string name="settings_stock_title">Stock Image Providers</string>
+    <string name="settings_stock_subtitle">Manage optional online stock search providers independently. Built-in 36 offline themes always remain available.</string>
+    <string name="settings_stock_status_available">Available</string>
+    <string name="settings_stock_status_disabled">Disabled</string>
+    <string name="settings_stock_status_not_configured">Requires Backend Config</string>
+    <string name="settings_stock_desc_pixabay">Official Pixabay API (24h metadata cache). Disabled without a configured backend proxy—no API key is stored in the APK.</string>
+    <string name="settings_stock_desc_unsplash">Official Unsplash API (Access Key via secure backend proxy, UTM attribution &amp; hotlinking). Disabled until configured.</string>
+    <string name="settings_stock_desc_openverse">Official Openverse API v1 public Creative Commons catalog. Preserves creator, source, and per-image license terms.</string>
+    <string name="settings_stock_credentials_note">No third-party API keys or client secrets are bundled in this app. Unconfigured providers remain locked off.</string>
+    <string name="settings_stock_toggle_cd">Toggle %1$s stock image provider</string>
+
     <!-- Stock Background Browser -->
     <string name="themes_browse_stock_button">Browse Stock</string>
-    <string name="themes_browse_stock_subtitle">Search Pixabay, Pexels &amp; Unsplash (when configured)</string>
+    <string name="themes_browse_stock_subtitle">Search Pixabay, Unsplash &amp; Openverse</string>
     <string name="themes_stock_handoff_banner">Selected “%1$s” (%2$s). Preparing compliant background for your poster workspace.</string>
 
     <string name="stock_browser_title">Stock Photo Browser</string>
-    <string name="stock_browser_subtitle">Search legally sourced photography from Pixabay, Pexels, and Unsplash with full creator attribution.</string>
+    <string name="stock_browser_subtitle">Search legally sourced photography from Pixabay, Unsplash, and Openverse with full creator attribution.</string>
     <string name="stock_browser_badge">ATTRIBUTION-SAFE STOCK</string>
     <string name="stock_browser_back_cd">Back to Background Themes</string>
     <string name="stock_search_placeholder">Search sky, cross, olive, dawn…</string>
@@ -329,7 +340,7 @@
     <string name="stock_results_count">%1$d results</string>
     <string name="stock_results_showing">%1$d shown</string>
     <string name="stock_not_configured_title">Secure API configuration required</string>
-    <string name="stock_not_configured_body">Pixabay, Pexels, and Unsplash are not configured in this build. Live stock browsing requires a secure backend proxy or development build configuration—no production keys are stored in the app.\n\nYou can continue using all 36 built-in offline backgrounds or import photos from your gallery.</string>
+    <string name="stock_not_configured_body">Pixabay, Unsplash, and Openverse are not enabled or configured in this build. Pixabay and Unsplash require a secure backend proxy—no production keys are stored in the app.\n\nYou can enable Openverse in Studio Settings or continue using all 36 built-in offline backgrounds and gallery imports.</string>
     <string name="stock_not_configured_offline_cta">Back to Offline Themes</string>
     <string name="stock_idle_prompt_title">Search peaceful photography</string>
     <string name="stock_idle_prompt_body">Enter keywords like “sunrise clouds”, “olive branch”, or “stone arch”, then tap Search. Requests run only when you submit.</string>
@@ -350,9 +361,11 @@
     <string name="stock_preview_tags_label">Tags</string>
     <string name="stock_preview_open_profile">Contributor Profile</string>
     <string name="stock_preview_open_source">View on %1$s</string>
+    <string name="stock_preview_open_license">View License</string>
     <string name="stock_preview_link_error">No compatible browser app found to open link.</string>
     <string name="stock_preview_unsplash_notice">Unsplash attribution links include referral tags. Download tracking runs only upon confirmed insertion into the editor, and the background displays via direct Unsplash hotlinking without local PNG export.</string>
     <string name="stock_preview_policy_restriction_notice">Pixabay API terms permit in-app search previews (with 24h response metadata caching), and require server-side image downloading for use beyond search preview. Client-only poster workspace embedding and local PNG export are disabled for Pixabay.</string>
+    <string name="stock_preview_openverse_restricted_notice">This Openverse item carries a NoDerivatives (-ND) or unspecified license. You can inspect its creator, source, and license links above, while poster embedding remains blocked.</string>
     <string name="stock_preview_handoff_cta">Continue to Use Background</string>
     <string name="stock_preview_only_cta">Search Preview Only</string>
     <string name="stock_preview_no_permanent_cache_note">Previews use ephemeral memory only without cloning stock images into your offline library.</string>

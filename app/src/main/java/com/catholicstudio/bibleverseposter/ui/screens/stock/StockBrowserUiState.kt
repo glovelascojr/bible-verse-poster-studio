@@ -9,8 +9,8 @@ import com.catholicstudio.bibleverseposter.domain.stock.StockImageSelectionHando
 enum class StockProviderFilter(val provider: StockImageProvider?) {
     ALL(null),
     PIXABAY(StockImageProvider.PIXABAY),
-    PEXELS(StockImageProvider.PEXELS),
-    UNSPLASH(StockImageProvider.UNSPLASH)
+    UNSPLASH(StockImageProvider.UNSPLASH),
+    OPENVERSE(StockImageProvider.OPENVERSE)
 }
 
 data class StockBrowserUiState(

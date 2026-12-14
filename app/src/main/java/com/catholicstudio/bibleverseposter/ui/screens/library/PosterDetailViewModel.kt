@@ -13,7 +13,7 @@ import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.repository.BackgroundRepository
 import com.catholicstudio.bibleverseposter.domain.repository.PosterRepository
 import com.catholicstudio.bibleverseposter.domain.repository.resolvePosterBackground
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.StockDownloadTrackingResult
 import com.catholicstudio.bibleverseposter.domain.stock.StockImageProcessingService
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
@@ -520,12 +520,13 @@ class PosterDetailViewModel(
         if (!capabilities.allowsExportEmbedding) {
             return "${metadata.provider.displayName} terms do not allow exporting this image into a static PNG file."
         }
-        if (metadata.provider == StockImageProvider.PEXELS) {
+        if (metadata.provider == StockImageProvider.OPENVERSE) {
             val poster = _uiState.value.poster
             if (poster != null) {
-                PexelsCompliancePolicy.validateMeaningfulComposition(
+                OpenverseCompliancePolicy.validateMeaningfulComposition(
                     draft = poster.toEditableDraft(),
-                    editorState = poster.editorState
+                    editorState = poster.editorState,
+                    metadata = metadata
                 ).onFailure { return it.message }
             }
         }

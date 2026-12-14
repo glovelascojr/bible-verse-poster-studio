@@ -1,24 +1,24 @@
-package com.catholicstudio.bibleverseposter.data.remote.stock.providers.pexels
+package com.catholicstudio.bibleverseposter.data.remote.stock.providers.openverse
 
 import com.catholicstudio.bibleverseposter.domain.model.StockImageOrientation
 import com.catholicstudio.bibleverseposter.domain.model.StockImageSearchPage
 import com.catholicstudio.bibleverseposter.domain.model.StockImageSearchRequest
 
 /**
- * Bounded in-memory response cache for Pexels search results.
- * Helps conserve Pexels API quota (200 req/hour, 20,000 req/month) while bounding
- * memory footprint for 4GB RAM devices and storing zero credentials or image bytes.
+ * Ephemeral in-memory metadata deduplication cache for Openverse API v1 search responses.
+ * Stores validated metadata only (zero credentials, zero image bytes, zero disk persistence).
  */
-class PexelsSearchCache(
+class OpenverseSearchCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val ttlMillis: Long = DEFAULT_CACHE_TTL_MS,
+    private val ttlMillis: Long = DEFAULT_METADATA_TTL_MS,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     data class CacheKey(
         val query: String,
         val page: Int,
         val perPage: Int,
-        val orientation: StockImageOrientation
+        val orientation: StockImageOrientation,
+        val safeSearchOnly: Boolean
     )
 
     private data class CacheEntry(
@@ -62,11 +62,12 @@ class PexelsSearchCache(
         query = normalizedQuery.lowercase(),
         page = page,
         perPage = perPage,
-        orientation = orientation
+        orientation = orientation,
+        safeSearchOnly = safeSearchOnly
     )
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES = 24
-        const val DEFAULT_CACHE_TTL_MS = 60L * 60L * 1000L // 1 hour conservative metadata cache
+        const val DEFAULT_MAX_ENTRIES = 16
+        const val DEFAULT_METADATA_TTL_MS = 10L * 60L * 1000L
     }
 }

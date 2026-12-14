@@ -24,6 +24,8 @@ import com.catholicstudio.bibleverseposter.domain.stock.StockProviderRuntimeConf
 import com.catholicstudio.bibleverseposter.domain.stock.StockSearchResult
 import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
 
+import kotlin.jvm.Volatile
+
 /**
  * Pixabay API adapter backed by https://pixabay.com/api/docs/.
  * Supports secure backend proxy or development-only local key testing,
@@ -34,10 +36,17 @@ class PixabayProvider(
     private val httpClient: StockHttpClient,
     override val compliancePolicy: StockProviderCompliancePolicy = PixabayCompliancePolicy,
     private val searchCache: PixabaySearchCache = PixabaySearchCache(),
-    private val baseApiUrl: String = OFFICIAL_API_BASE_URL
+    private val baseApiUrl: String = OFFICIAL_API_BASE_URL,
+    private val clockEpochSeconds: () -> Long = { System.currentTimeMillis() / 1000L }
 ) : StockBackgroundProvider {
 
     override val provider: StockImageProvider = StockImageProvider.PIXABAY
+
+    @Volatile
+    private var rateLimitRemaining: Long? = null
+
+    @Volatile
+    private var rateLimitResetAtEpochSec: Long? = null
 
     override suspend fun getStatus(): StockProviderStatus {
         val config = configProvider.getConfig(provider)
@@ -79,10 +88,19 @@ class PixabayProvider(
 
         return when (val httpResult = httpClient.execute(httpRequest)) {
             is StockHttpResult.Success -> {
-                val parsed = PixabayResponseParser.parseSearchPage(
-                    jsonBody = httpResult.response.body,
-                    request = request
-                )
+                updateRateLimitSnapshot(httpResult.response.headers)
+                val parsed = if (NormalizedStockProxyResponseParser.isNormalizedPayload(httpResult.response.body)) {
+                    NormalizedStockProxyResponseParser.parseSearchPage(
+                        jsonBody = httpResult.response.body,
+                        expectedProvider = provider,
+                        request = request
+                    )
+                } else {
+                    PixabayResponseParser.parseSearchPage(
+                        jsonBody = httpResult.response.body,
+                        request = request
+                    )
+                }
                 parsed.fold(
                     onSuccess = { page ->
                         searchCache.put(request, page)
@@ -163,7 +181,19 @@ class PixabayProvider(
                 )
             !config.isConfigured() ->
                 StockProviderStatus.NotConfigured("Pixabay API configuration is missing.")
-            else -> StockProviderStatus.Available
+            else -> {
+                val remaining = rateLimitRemaining
+                val resetAt = rateLimitResetAtEpochSec
+                val now = clockEpochSeconds()
+                if (remaining != null && remaining <= 0L && resetAt != null && resetAt > now) {
+                    StockProviderStatus.RateLimited(
+                        retryAfterSeconds = (resetAt - now).coerceAtLeast(1L),
+                        reason = "Pixabay rate limit exceeded. Please wait before searching again."
+                    )
+                } else {
+                    StockProviderStatus.Available
+                }
+            }
         }
     }
 
@@ -181,14 +211,26 @@ class PixabayProvider(
         )
 
         return when (val authMode = config.authMode) {
-            StockProviderAuthMode.Unconfigured -> null
+            StockProviderAuthMode.Unconfigured,
+            StockProviderAuthMode.PublicAnonymous -> null
             is StockProviderAuthMode.BackendProxy -> {
                 val proxyBase = StockUrlValidator.sanitizeHttpsUrlOrNull(authMode.proxyBaseUrl)
                     ?: return null
-                val endpoint = if (proxyBase.endsWith("/search") || proxyBase.endsWith("/api/")) {
+                val isUnifiedWorkerEndpoint = proxyBase.endsWith("/stock/search")
+                val endpoint = if (isUnifiedWorkerEndpoint ||
+                    proxyBase.endsWith("/search") ||
+                    proxyBase.endsWith("/api/")
+                ) {
                     proxyBase
                 } else {
                     "${proxyBase.trimEnd('/')}/search"
+                }
+                val proxyParams = if (isUnifiedWorkerEndpoint) {
+                    linkedMapOf("provider" to provider.id).apply {
+                        putAll(baseParams)
+                    }
+                } else {
+                    baseParams
                 }
                 val headers = buildMap {
                     authMode.clientToken?.takeIf { !it.isBlank }?.useSecret { token ->
@@ -199,7 +241,7 @@ class PixabayProvider(
                     url = endpoint,
                     method = StockHttpMethod.GET,
                     headers = headers,
-                    queryParameters = baseParams
+                    queryParameters = proxyParams
                 )
             }
             is StockProviderAuthMode.UserProvidedDevKey -> {
@@ -235,12 +277,18 @@ class PixabayProvider(
                     provider = provider,
                     reason = "Pixabay API key or proxy authorization was rejected."
                 )
-            is StockHttpError.RateLimited ->
+            is StockHttpError.RateLimited -> {
+                val retrySec = error.retryAfterSeconds
+                if (retrySec != null) {
+                    rateLimitRemaining = 0L
+                    rateLimitResetAtEpochSec = clockEpochSeconds() + retrySec
+                }
                 StockSearchResult.RateLimited(
                     provider = provider,
-                    retryAfterSeconds = error.retryAfterSeconds,
+                    retryAfterSeconds = retrySec,
                     reason = "Pixabay rate limit exceeded. Please wait before searching again."
                 )
+            }
             is StockHttpError.ClientError -> {
                 val bodyHint = error.safeResponseBody.orEmpty()
                 if (error.statusCode == 400 &&
@@ -270,6 +318,27 @@ class PixabayProvider(
                 StockSearchResult.NetworkError(provider, null, error.safeMessage)
             is StockHttpError.NetworkFailure ->
                 StockSearchResult.NetworkError(provider, null, error.safeMessage)
+        }
+    }
+
+    private fun updateRateLimitSnapshot(headers: Map<String, String>) {
+        val remaining = headers.entries
+            .firstOrNull { it.key.equals("X-RateLimit-Remaining", ignoreCase = true) }
+            ?.value?.trim()?.toLongOrNull()
+        val resetEpoch = headers.entries
+            .firstOrNull { it.key.equals("X-RateLimit-Reset", ignoreCase = true) }
+            ?.value?.trim()?.toLongOrNull()
+
+        if (remaining != null) {
+            rateLimitRemaining = remaining
+        }
+        if (resetEpoch != null) {
+            // Pixabay returns X-RateLimit-Reset as seconds remaining until window reset OR epoch
+            rateLimitResetAtEpochSec = if (resetEpoch > 1_000_000_000L) {
+                resetEpoch
+            } else {
+                clockEpochSeconds() + resetEpoch
+            }
         }
     }
 

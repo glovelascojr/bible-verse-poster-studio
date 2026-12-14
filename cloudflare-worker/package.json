@@ -1,0 +1,14 @@
+{
+  "name": "bible-verse-poster-stock-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloudflare Workers Free stock image proxy for Pixabay and Unsplash in Catholic Bible Verse Poster Maker",
+  "type": "module",
+  "scripts": {
+    "check": "node --check src/index.js src/handlers.js src/validation.js src/httpClient.js src/normalizers.js src/rateLimiter.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

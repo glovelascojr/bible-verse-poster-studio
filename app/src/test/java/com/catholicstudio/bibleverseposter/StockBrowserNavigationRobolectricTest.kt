@@ -38,12 +38,26 @@ class StockBrowserNavigationRobolectricTest {
             .performClick()
         composeTestRule.waitForIdle()
 
-        // Confirm Stock Browser opens with real NotConfigured statuses and helpful setup state
+        // Confirm Stock Browser opens with Openverse available anonymously and Pixabay/Unsplash NotConfigured
         composeTestRule.onNodeWithTag("stock_results_grid").assertIsDisplayed()
         composeTestRule.onNodeWithText("Stock Photo Browser").assertIsDisplayed()
         composeTestRule.onNodeWithTag("stock_results_grid")
-            .performScrollToNode(hasTestTag("stock_not_configured_card"))
-        composeTestRule.onNodeWithTag("stock_not_configured_card").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("stock_idle_card"))
+        composeTestRule.onNodeWithTag("stock_idle_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("stock_status_openverse").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("stock_status_pixabay").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("stock_status_unsplash").assertIsDisplayed()
+
+        // Filtering directly to unconfigured Pixabay surfaces its NotConfigured unavailable notice
+        composeTestRule.onNodeWithTag("stock_results_grid")
+            .performScrollToNode(hasTestTag("stock_provider_filter_row"))
+        composeTestRule.onNodeWithTag("stock_provider_filter_row")
+            .performScrollToNode(hasTestTag("stock_provider_pixabay"))
+        composeTestRule.onNodeWithTag("stock_provider_pixabay").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("stock_results_grid")
+            .performScrollToNode(hasTestTag("stock_provider_unavailable_card"))
+        composeTestRule.onNodeWithTag("stock_provider_unavailable_card").assertIsDisplayed()
 
         // Navigate back via back button and verify offline themes & 36 backgrounds remain intact
         composeTestRule.onNodeWithTag("stock_results_grid")

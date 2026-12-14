@@ -8,7 +8,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpEr
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRequest
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.domain.model.StockDownloadVariant
@@ -19,7 +19,7 @@ import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.model.StockImageSearchPage
 import com.catholicstudio.bibleverseposter.domain.model.StockImageSearchRequest
 import com.catholicstudio.bibleverseposter.domain.model.StockProviderStatus
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.PixabayCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.RedactedCredential
 import com.catholicstudio.bibleverseposter.domain.stock.StockDownloadPreparationResult
@@ -52,9 +52,14 @@ class StockProviderArchitectureTest {
 
     @Test
     fun `provider identification and registry map all three providers cleanly`() {
+        assertEquals(
+            listOf(StockImageProvider.PIXABAY, StockImageProvider.UNSPLASH, StockImageProvider.OPENVERSE),
+            StockImageProvider.entries
+        )
         assertEquals(StockImageProvider.PIXABAY, StockImageProvider.fromId("pixabay"))
-        assertEquals(StockImageProvider.PEXELS, StockImageProvider.fromId(" PEXELS "))
+        assertEquals(StockImageProvider.OPENVERSE, StockImageProvider.fromId(" OPENVERSE "))
         assertEquals(StockImageProvider.UNSPLASH, StockImageProvider.fromId("Unsplash"))
+        assertNull(StockImageProvider.fromId("pexels"))
         assertNull(StockImageProvider.fromId("unknown"))
 
         val configProvider = DefaultDisabledStockProviderConfigProvider()
@@ -62,14 +67,14 @@ class StockProviderArchitectureTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, httpClient),
-                PexelsProvider(configProvider, httpClient),
+                OpenverseProvider(configProvider, httpClient),
                 UnsplashProvider(configProvider, httpClient)
             )
         )
 
         assertEquals(3, registry.allProviders().size)
         assertEquals("Pixabay", registry.getProvider(StockImageProvider.PIXABAY).displayName)
-        assertEquals("Pexels", registry.getProvider(StockImageProvider.PEXELS).displayName)
+        assertEquals("Openverse", registry.getProvider(StockImageProvider.OPENVERSE).displayName)
         assertEquals("Unsplash", registry.getProvider(StockImageProvider.UNSPLASH).displayName)
     }
 
@@ -78,17 +83,17 @@ class StockProviderArchitectureTest {
         val httpClient = RecordingNoOpHttpClient()
         val configProvider = InMemoryStockProviderConfigProvider()
         val pixabay = PixabayProvider(configProvider, httpClient)
-        val pexels = PexelsProvider(configProvider, httpClient)
+        val openverse = OpenverseProvider(configProvider, httpClient)
         val unsplash = UnsplashProvider(configProvider, httpClient)
 
         // Default unconfigured -> NotConfigured
         assertTrue(pixabay.getStatus() is StockProviderStatus.NotConfigured)
-        assertTrue(pexels.getStatus() is StockProviderStatus.NotConfigured)
+        assertTrue(openverse.getStatus() is StockProviderStatus.NotConfigured)
         assertTrue(unsplash.getStatus() is StockProviderStatus.NotConfigured)
 
         val request = StockImageSearchRequest(query = "morning light")
         assertTrue(pixabay.search(request) is StockSearchResult.NotConfigured)
-        assertTrue(pexels.search(request) is StockSearchResult.NotConfigured)
+        assertTrue(openverse.search(request) is StockSearchResult.NotConfigured)
         assertTrue(unsplash.search(request) is StockSearchResult.NotConfigured)
 
         // Explicit blank dev key -> NotConfigured
@@ -101,19 +106,19 @@ class StockProviderArchitectureTest {
         )
         assertTrue(pixabay.getStatus() is StockProviderStatus.NotConfigured)
 
-        // Configured via proxy but disabled -> Disabled
+        // Configured via PublicAnonymous or proxy but disabled -> Disabled
         configProvider.setConfig(
             StockProviderRuntimeConfig(
-                provider = StockImageProvider.PEXELS,
+                provider = StockImageProvider.OPENVERSE,
                 enabled = false,
-                authMode = StockProviderAuthMode.BackendProxy("https://proxy.example.org/pexels"),
+                authMode = StockProviderAuthMode.PublicAnonymous,
                 disabledReason = "Disabled by user settings"
             )
         )
-        val pexelsStatus = pexels.getStatus()
-        assertTrue(pexelsStatus is StockProviderStatus.Disabled)
-        assertEquals("Disabled by user settings", (pexelsStatus as StockProviderStatus.Disabled).reason)
-        assertTrue(pexels.search(request) is StockSearchResult.Disabled)
+        val openverseStatus = openverse.getStatus()
+        assertTrue(openverseStatus is StockProviderStatus.Disabled)
+        assertEquals("Disabled by user settings", (openverseStatus as StockProviderStatus.Disabled).reason)
+        assertTrue(openverse.search(request) is StockSearchResult.Disabled)
 
         assertEquals(0, httpClient.executedCount)
     }
@@ -148,7 +153,7 @@ class StockProviderArchitectureTest {
 
     @Test
     fun `invalid, insecure, or local network urls are rejected across validator and domain models`() {
-        assertFalse(StockUrlValidator.isValidHttpsUrl("http://images.pexels.com/photo.jpg"))
+        assertFalse(StockUrlValidator.isValidHttpsUrl("http://cdn.openverse.org/photo.jpg"))
         assertFalse(StockUrlValidator.isValidHttpsUrl("file:///sdcard/photo.jpg"))
         assertFalse(StockUrlValidator.isValidHttpsUrl("javascript:alert(1)"))
         assertFalse(StockUrlValidator.isValidHttpsUrl("https://localhost/api"))
@@ -159,24 +164,24 @@ class StockProviderArchitectureTest {
         assertTrue(StockUrlValidator.isValidHttpsUrl("https://images.unsplash.com/photo-1234"))
 
         val invalidImageResult = StockImage.createValidated(
-            provider = StockImageProvider.PEXELS,
+            provider = StockImageProvider.OPENVERSE,
             providerImageId = "42",
             title = "Sunrise",
-            previewUrl = "http://images.pexels.com/insecure.jpg",
+            previewUrl = "http://cdn.example.org/insecure.jpg",
             regularUrl = null,
             downloadUrl = null,
-            sourcePageUrl = "https://www.pexels.com/photo/42/",
+            sourcePageUrl = "https://openverse.org/image/42",
             widthPx = 1080,
             heightPx = 1350,
             dominantColorHex = "#3A2B1C",
             tags = listOf("sunrise"),
             attribution = StockImageAttribution.createSafe(
-                provider = StockImageProvider.PEXELS,
+                provider = StockImageProvider.OPENVERSE,
                 photographerName = "Anna",
-                photographerProfileUrl = "https://www.pexels.com/@anna",
-                sourcePageUrl = "https://www.pexels.com/photo/42/"
+                photographerProfileUrl = "https://commons.example.org/@anna",
+                sourcePageUrl = "https://openverse.org/image/42"
             ),
-            licenseInfo = PexelsCompliancePolicy.defaultLicenseInfo()
+            licenseInfo = OpenverseCompliancePolicy.resolveLicenseInfo("by", "4.0", null)
         )
         assertTrue(invalidImageResult.isFailure)
 
@@ -226,28 +231,28 @@ class StockProviderArchitectureTest {
         assertTrue(runCatching { StockImageSearchRequest(query = "sky", perPage = 0) }.isFailure)
         assertTrue(runCatching { StockImageSearchRequest(query = "sky", perPage = 51) }.isFailure)
 
-        val pexelsImage = StockImage.createValidated(
-            provider = StockImageProvider.PEXELS,
+        val openverseImage = StockImage.createValidated(
+            provider = StockImageProvider.OPENVERSE,
             providerImageId = "101",
             title = "Quiet Valley",
-            previewUrl = "https://images.pexels.com/photos/101/preview.jpg",
-            regularUrl = "https://images.pexels.com/photos/101/regular.jpg",
-            downloadUrl = "https://images.pexels.com/photos/101/original.jpg",
-            sourcePageUrl = "https://www.pexels.com/photo/101/",
+            previewUrl = "https://cdn.example.org/photos/101/preview.jpg",
+            regularUrl = "https://cdn.example.org/photos/101/regular.jpg",
+            downloadUrl = "https://cdn.example.org/photos/101/original.jpg",
+            sourcePageUrl = "https://openverse.org/image/101",
             widthPx = 1200,
             heightPx = 1600,
             dominantColorHex = "#455A64",
             tags = listOf("valley", "nature", "valley"),
             attribution = StockImageAttribution.createSafe(
-                provider = StockImageProvider.PEXELS,
+                provider = StockImageProvider.OPENVERSE,
                 photographerName = "Marco",
-                photographerProfileUrl = "https://www.pexels.com/@marco",
-                sourcePageUrl = "https://www.pexels.com/photo/101/"
+                photographerProfileUrl = "https://commons.example.org/@marco",
+                sourcePageUrl = "https://openverse.org/image/101"
             ),
-            licenseInfo = PexelsCompliancePolicy.defaultLicenseInfo()
+            licenseInfo = OpenverseCompliancePolicy.resolveLicenseInfo("by", "4.0", null)
         ).getOrThrow()
 
-        assertEquals(listOf("valley", "nature"), pexelsImage.tags)
+        assertEquals(listOf("valley", "nature"), openverseImage.tags)
 
         // Mixing providers on a search page is rejected
         assertTrue(
@@ -260,7 +265,7 @@ class StockProviderArchitectureTest {
                     totalHits = 1,
                     totalPages = 1,
                     hasNextPage = false,
-                    items = listOf(pexelsImage)
+                    items = listOf(openverseImage)
                 )
             }.isFailure
         )
@@ -272,7 +277,7 @@ class StockProviderArchitectureTest {
     }
 
     @Test
-    fun `unsplash requires explicit download tracking endpoint separate from image URL while pixabay and pexels do not`() = runTest {
+    fun `unsplash requires explicit download tracking endpoint separate from image URL while pixabay and openverse do not`() = runTest {
         val configProvider = InMemoryStockProviderConfigProvider().apply {
             setConfig(
                 StockProviderRuntimeConfig(

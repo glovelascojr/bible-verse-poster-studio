@@ -200,7 +200,7 @@
     <string name="themes_delete_confirm">Burahin</string>
     <string name="themes_selection_saved_feedback">Napili ang “%1$s” para sa kasalukuyang draft ng iyong poster.</string>
     <string name="themes_import_success_feedback">Na-import ang “%1$s” sa iyong offline na library.</string>
-    <string name="themes_footer_note">Gumagana nang ganap na offline ang lahat ng 36 na nakapaloob na disenyo na walang larawang gawa ng AI. Magagamit ang paghahanap ng lisensyadong stock photo mula sa Pixabay, Pexels, at Unsplash sa Tingnan ang Stock kapag naka-configure.</string>
+    <string name="themes_footer_note">Gumagana nang ganap na offline ang lahat ng 36 na nakapaloob na disenyo na walang larawang gawa ng AI. Magagamit ang paghahanap ng lisensyadong stock photo mula sa Pixabay, Unsplash, at Openverse sa Tingnan ang Stock kapag naka-on o naka-configure.</string>
 
     <!-- My Posters Screen -->
     <string name="library_screen_title">Aking mga Poster</string>
@@ -300,13 +300,24 @@
     <string name="settings_version_value">1.0</string>
     <string name="settings_package_label">ID ng Pakete</string>
 
+    <string name="settings_stock_title">Mga Provider ng Stock Image</string>
+    <string name="settings_stock_subtitle">Pamahalaan nang hiwalay ang mga opsyonal na online stock search provider. Palaging magagamit ang 36 na nakapaloob na offline theme.</string>
+    <string name="settings_stock_status_available">Available</string>
+    <string name="settings_stock_status_disabled">Naka-off</string>
+    <string name="settings_stock_status_not_configured">Kailangan ng Backend Config</string>
+    <string name="settings_stock_desc_pixabay">Opisyal na Pixabay API (24h metadata cache). Naka-off kapag walang naka-configure na backend proxy—walang API key na nakaimbak sa APK.</string>
+    <string name="settings_stock_desc_unsplash">Opisyal na Unsplash API (Access Key sa ligtas na backend proxy, UTM attribution at hotlinking). Naka-off hanggang ma-configure.</string>
+    <string name="settings_stock_desc_openverse">Opisyal na Openverse API v1 pampublikong Creative Commons catalog. Pinananatili ang lumikha, pinagmulan, at lisensya ng bawat larawan.</string>
+    <string name="settings_stock_credentials_note">Walang nakapaloob na third-party API key o client secret sa app na ito. Nananatiling naka-lock off ang mga hindi naka-configure na provider.</string>
+    <string name="settings_stock_toggle_cd">I-on o i-off ang %1$s stock image provider</string>
+
     <!-- Stock Background Browser -->
     <string name="themes_browse_stock_button">Tingnan ang Stock</string>
-    <string name="themes_browse_stock_subtitle">Maghanap sa Pixabay, Pexels at Unsplash (kapag naka-configure)</string>
+    <string name="themes_browse_stock_subtitle">Maghanap sa Pixabay, Unsplash at Openverse</string>
     <string name="themes_stock_handoff_banner">Napili ang “%1$s” (%2$s). Inihahanda ang sumusunod sa lisensyang background para sa iyong workspace ng poster.</string>
 
     <string name="stock_browser_title">Browser ng Stock Photo</string>
-    <string name="stock_browser_subtitle">Maghanap ng legal na larawan mula sa Pixabay, Pexels, at Unsplash na may buong pagkilala sa lumikha.</string>
+    <string name="stock_browser_subtitle">Maghanap ng legal na larawan mula sa Pixabay, Unsplash, at Openverse na may buong pagkilala sa lumikha.</string>
     <string name="stock_browser_badge">LIGTAS SA LISENSYANG STOCK</string>
     <string name="stock_browser_back_cd">Bumalik sa Mga Tema ng Background</string>
     <string name="stock_search_placeholder">Maghanap ng langit, krus, olibo, bukang-liwayway…</string>
@@ -329,7 +340,7 @@
     <string name="stock_results_count">%1$d resulta</string>
     <string name="stock_results_showing">%1$d ipinapakita</string>
     <string name="stock_not_configured_title">Kailangan ng ligtas na configuration ng API</string>
-    <string name="stock_not_configured_body">Hindi naka-configure sa build na ito ang Pixabay, Pexels, at Unsplash. Ang live na paghahanap ng stock ay nangangailangan ng ligtas na backend proxy o configuration sa development build—walang production key na nakaimbak sa app.\n\nMaaari mong ipagpatuloy ang paggamit ng lahat ng 36 na nakapaloob na offline background o mag-import ng mga larawan mula sa iyong gallery.</string>
+    <string name="stock_not_configured_body">Hindi naka-on o hindi naka-configure sa build na ito ang Pixabay, Unsplash, at Openverse. Ang Pixabay at Unsplash ay nangangailangan ng ligtas na backend proxy—walang production key na nakaimbak sa app.\n\nMaaari mong i-on ang Openverse sa Mga Setting ng Estudyo o gamitin ang lahat ng 36 na nakapaloob na offline background at gallery import.</string>
     <string name="stock_not_configured_offline_cta">Bumalik sa Offline na mga Tema</string>
     <string name="stock_idle_prompt_title">Maghanap ng mapayapang larawan</string>
     <string name="stock_idle_prompt_body">Maglagay ng mga salita tulad ng “sunrise clouds”, “olive branch”, o “stone arch”, pagkatapos ay pindutin ang Maghanap. Gumagana lamang ang paghahanap kapag isinumite mo.</string>
@@ -350,9 +361,11 @@
     <string name="stock_preview_tags_label">Mga Tag</string>
     <string name="stock_preview_open_profile">Profile ng Nag-ambag</string>
     <string name="stock_preview_open_source">Tingnan sa %1$s</string>
+    <string name="stock_preview_open_license">Tingnan ang Lisensya</string>
     <string name="stock_preview_link_error">Walang nakitang tugmang browser app upang buksan ang link.</string>
     <string name="stock_preview_unsplash_notice">May referral tag ang mga link ng pagkilala sa Unsplash. Tumatakbo lamang ang download tracking kapag kinumpirma ang paggamit sa editor, at ipinapakita ang background gamit ang direktang hotlink ng Unsplash nang walang lokal na pag-export ng PNG.</string>
     <string name="stock_preview_policy_restriction_notice">Pinahihintulutan ng mga tuntunin ng Pixabay API ang in-app search preview (na may 24h caching ng metadata), at nangangailangan ng server-side image download para sa paggamit lampas sa search preview. Naka-off para sa Pixabay ang direktang paglalagay sa poster workspace at lokal na pag-export ng PNG.</string>
+    <string name="stock_preview_openverse_restricted_notice">Ang larawang ito mula sa Openverse ay may NoDerivatives (-ND) o hindi tiyak na lisensya. Maaari mong suriin ang lumikha, pinagmulan, at lisensya sa itaas, habang nakasarado ang paglalagay sa poster.</string>
     <string name="stock_preview_handoff_cta">Magpatuloy sa Paggamit ng Background</string>
     <string name="stock_preview_only_cta">Search Preview Lamang</string>
     <string name="stock_preview_no_permanent_cache_note">Pansamantalang memory lamang ang gamit ng mga preview at hindi kinokopya ang mga stock image sa iyong offline library.</string>

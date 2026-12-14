@@ -13,12 +13,13 @@ import com.catholicstudio.bibleverseposter.data.local.export.PosterShareHelper
 import com.catholicstudio.bibleverseposter.data.local.export.PosterStorageManager
 import com.catholicstudio.bibleverseposter.data.remote.stock.StockBackgroundProviderRegistry
 import com.catholicstudio.bibleverseposter.data.remote.stock.StockImageProcessingManager
-import com.catholicstudio.bibleverseposter.data.remote.stock.config.DefaultDisabledStockProviderConfigProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.config.CloudflareStockBackendProxyResolver
+import com.catholicstudio.bibleverseposter.data.remote.stock.config.PreferencesAwareStockProviderConfigProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.OkHttpStockBinaryDownloader
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.OkHttpStockHttpClient
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockBinaryDownloader
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpClient
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.data.repository.LocalBackupRepository
@@ -60,7 +61,10 @@ class AppContainer(context: Context) {
     }
 
     val stockProviderConfigProvider: StockProviderConfigProvider by lazy {
-        DefaultDisabledStockProviderConfigProvider()
+        PreferencesAwareStockProviderConfigProvider(
+            preferencesRepository = preferencesRepository,
+            proxyResolver = CloudflareStockBackendProxyResolver()
+        )
     }
 
     val stockHttpClient: StockHttpClient by lazy {
@@ -74,9 +78,18 @@ class AppContainer(context: Context) {
     val stockBackgroundProviderRegistry: StockBackgroundProviderRegistry by lazy {
         StockBackgroundProviderRegistry(
             providers = listOf(
-                PixabayProvider(stockProviderConfigProvider, stockHttpClient),
-                PexelsProvider(stockProviderConfigProvider, stockHttpClient),
-                UnsplashProvider(stockProviderConfigProvider, stockHttpClient)
+                PixabayProvider(
+                    configProvider = stockProviderConfigProvider,
+                    httpClient = stockHttpClient
+                ),
+                UnsplashProvider(
+                    configProvider = stockProviderConfigProvider,
+                    httpClient = stockHttpClient
+                ),
+                OpenverseProvider(
+                    configProvider = stockProviderConfigProvider,
+                    httpClient = stockHttpClient
+                )
             )
         )
     }

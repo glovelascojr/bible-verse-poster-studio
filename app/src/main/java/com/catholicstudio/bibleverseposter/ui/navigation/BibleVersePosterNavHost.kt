@@ -576,7 +576,10 @@ fun BibleVersePosterNavHost(
 
         composable(StudioDestination.SETTINGS.route) {
             val settingsViewModel: SettingsViewModel = viewModel(
-                factory = SettingsViewModel.Factory(appContainer.preferencesRepository)
+                factory = SettingsViewModel.Factory(
+                    preferencesRepository = appContainer.preferencesRepository,
+                    stockProviderConfigProvider = appContainer.stockProviderConfigProvider
+                )
             )
             val backupRestoreViewModel: BackupRestoreViewModel = viewModel(
                 factory = BackupRestoreViewModel.Factory(appContainer.backupRepository)
@@ -585,10 +588,11 @@ fun BibleVersePosterNavHost(
             val backupState by backupRestoreViewModel.uiState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
 
-            DisposableEffect(lifecycleOwner, backupRestoreViewModel) {
+            DisposableEffect(lifecycleOwner, backupRestoreViewModel, settingsViewModel) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         backupRestoreViewModel.refreshPendingRecoveryState()
+                        settingsViewModel.refreshStockProviderStatuses()
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
@@ -602,6 +606,7 @@ fun BibleVersePosterNavHost(
                 onThemeModeSelected = settingsViewModel::onThemeModeSelected,
                 onDefaultLanguageSelected = settingsViewModel::onDefaultLanguageSelected,
                 onDefaultAspectRatioSelected = settingsViewModel::onDefaultAspectRatioSelected,
+                onStockProviderToggled = settingsViewModel::onStockProviderToggled,
                 backupState = backupState,
                 onCreateBackupClicked = backupRestoreViewModel::onCreateBackupClicked,
                 onCreateDocumentPickerLaunched = backupRestoreViewModel::onCreateDocumentPickerLaunched,

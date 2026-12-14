@@ -9,7 +9,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRe
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResponse
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.domain.model.StockImageOrientation
@@ -68,7 +68,7 @@ class StockBrowserViewModelTest {
     private fun configuredRegistry(
         httpClient: StockHttpClient,
         pixabayEnabled: Boolean = true,
-        pexelsEnabled: Boolean = true,
+        openverseEnabled: Boolean = true,
         unsplashEnabled: Boolean = true
     ): StockBackgroundProviderRegistry {
         val configProvider = InMemoryStockProviderConfigProvider(
@@ -79,11 +79,11 @@ class StockBrowserViewModelTest {
                     authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("dummy-px")),
                     disabledReason = if (!pixabayEnabled) "Disabled by test" else null
                 ),
-                StockImageProvider.PEXELS to StockProviderRuntimeConfig(
-                    provider = StockImageProvider.PEXELS,
-                    enabled = pexelsEnabled,
-                    authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("dummy-pe")),
-                    disabledReason = if (!pexelsEnabled) "Disabled by test" else null
+                StockImageProvider.OPENVERSE to StockProviderRuntimeConfig(
+                    provider = StockImageProvider.OPENVERSE,
+                    enabled = openverseEnabled,
+                    authMode = StockProviderAuthMode.PublicAnonymous,
+                    disabledReason = if (!openverseEnabled) "Disabled by test" else null
                 ),
                 StockImageProvider.UNSPLASH to StockProviderRuntimeConfig(
                     provider = StockImageProvider.UNSPLASH,
@@ -96,7 +96,7 @@ class StockBrowserViewModelTest {
         return StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, httpClient),
-                PexelsProvider(configProvider, httpClient),
+                OpenverseProvider(configProvider, httpClient),
                 UnsplashProvider(configProvider, httpClient)
             )
         )
@@ -122,27 +122,25 @@ class StockBrowserViewModelTest {
         }
     """.trimIndent()
 
-    private fun pexelsJson(page: Int = 1, totalResults: Int = 35): String = """
+    private fun openverseJson(page: Int = 1, totalResults: Int = 35): String = """
         {
-          "page": $page,
-          "per_page": 20,
-          "total_results": $totalResults,
-          "next_page": ${if (page == 1 && totalResults > 20) "\"https://api.pexels.com/v1/search?page=2\"" else "null"},
-          "photos": [
+          "result_count": $totalResults,
+          "page_count": ${if (totalResults > 20) 2 else 1},
+          "results": [
             {
-              "id": ${200 + page},
+              "id": "ov-${200 + page}",
+              "title": "Golden clouds over ridge",
+              "url": "https://cdn.example.org/openverse/${200 + page}/full.jpg",
+              "thumbnail": "https://cdn.example.org/openverse/${200 + page}/thumb.jpg",
+              "foreign_landing_url": "https://commons.example.org/work/${200 + page}",
+              "creator": "Lucas",
+              "creator_url": "https://commons.example.org/@lucas",
+              "license": "by",
+              "license_version": "4.0",
+              "license_url": "https://creativecommons.org/licenses/by/4.0/",
               "width": 1600,
               "height": 2400,
-              "url": "https://www.pexels.com/photo/sky-${200 + page}/",
-              "photographer": "Lucas",
-              "photographer_url": "https://www.pexels.com/@lucas",
-              "avg_color": "#455A64",
-              "alt": "Golden clouds over ridge",
-              "src": {
-                "medium": "https://images.pexels.com/photos/${200 + page}/medium.jpeg",
-                "large": "https://images.pexels.com/photos/${200 + page}/large.jpeg",
-                "large2x": "https://images.pexels.com/photos/${200 + page}/large2x.jpeg"
-              }
+              "tags": [{"name": "clouds"}, {"name": "sky"}]
             }
           ]
         }
@@ -186,7 +184,7 @@ class StockBrowserViewModelTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(disabledConfig, fakeClient),
-                PexelsProvider(disabledConfig, fakeClient),
+                OpenverseProvider(disabledConfig, fakeClient),
                 UnsplashProvider(disabledConfig, fakeClient)
             )
         )
@@ -212,7 +210,7 @@ class StockBrowserViewModelTest {
             val page = req.queryParameters["page"]?.toIntOrNull() ?: 1
             val body = when {
                 req.url.contains("pixabay") -> pixabayJson(page)
-                req.url.contains("pexels") -> pexelsJson(page)
+                req.url.contains("openverse") -> openverseJson(page)
                 else -> unsplashJson(page)
             }
             StockHttpResult.Success(StockHttpResponse(200, body))
@@ -249,7 +247,7 @@ class StockBrowserViewModelTest {
         advanceUntilIdle()
         val squareReqs = fakeClient.capturedRequests.takeLast(3)
         assertEquals("all", squareReqs.first { it.url.contains("pixabay") }.queryParameters["orientation"])
-        assertEquals("square", squareReqs.first { it.url.contains("pexels") }.queryParameters["orientation"])
+        assertEquals("square", squareReqs.first { it.url.contains("openverse") }.queryParameters["aspect_ratio"])
         assertEquals("squarish", squareReqs.first { it.url.contains("unsplash") }.queryParameters["orientation"])
 
         val beforeSafeSearchCount = fakeClient.capturedRequests.size
@@ -257,6 +255,7 @@ class StockBrowserViewModelTest {
         advanceUntilIdle()
         val unsafeReqs = fakeClient.capturedRequests.drop(beforeSafeSearchCount)
         assertEquals("false", unsafeReqs.first { it.url.contains("pixabay") }.queryParameters["safesearch"])
+        assertFalse(unsafeReqs.first { it.url.contains("openverse") }.queryParameters.containsKey("mature"))
         assertEquals("low", unsafeReqs.first { it.url.contains("unsplash") }.queryParameters["content_filter"])
 
         // Filter to UNSPLASH only
@@ -273,13 +272,13 @@ class StockBrowserViewModelTest {
             if (page == 2 && failPage2) {
                 StockHttpResult.Failure(StockHttpError.ServerError(503, "Temporary error"))
             } else {
-                StockHttpResult.Success(StockHttpResponse(200, pexelsJson(page, totalResults = 35)))
+                StockHttpResult.Success(StockHttpResponse(200, openverseJson(page, totalResults = 35)))
             }
         }
         val viewModel = StockBrowserViewModel(configuredRegistry(fakeClient))
         advanceUntilIdle()
 
-        viewModel.onProviderFilterSelected(StockProviderFilter.PEXELS)
+        viewModel.onProviderFilterSelected(StockProviderFilter.OPENVERSE)
         viewModel.onQueryInputChanged("sky")
         viewModel.onSubmitSearch()
         advanceUntilIdle()
@@ -326,7 +325,7 @@ class StockBrowserViewModelTest {
         val registry = configuredRegistry(
             httpClient = fakeClient,
             pixabayEnabled = false,
-            pexelsEnabled = true,
+            openverseEnabled = true,
             unsplashEnabled = true
         )
         val viewModel = StockBrowserViewModel(registry, handoffStore)
@@ -407,14 +406,14 @@ class StockBrowserViewModelTest {
             StockHttpResult.Success(
                 StockHttpResponse(
                     200,
-                    pexelsJson(page = 1, totalResults = 1)
+                    openverseJson(page = 1, totalResults = 1)
                 )
             )
         }
         val viewModel = StockBrowserViewModel(configuredRegistry(fakeClient))
         advanceUntilIdle()
 
-        viewModel.onProviderFilterSelected(StockProviderFilter.PEXELS)
+        viewModel.onProviderFilterSelected(StockProviderFilter.OPENVERSE)
         viewModel.onQueryInputChanged("peace")
         viewModel.onSubmitSearch()
         // Immediate duplicate tap with identical parameters while in flight should be ignored

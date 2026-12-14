@@ -144,7 +144,7 @@ class StockImageProcessingManager(
             )
         }
 
-        // Branch 2: Providers permitting bounded in-memory processing (Pexels) — never cache raw files to disk
+        // Branch 2: Providers permitting bounded in-memory processing (Openverse) — never cache raw files to disk
         if (!capabilities.allowsImageByteFetch || !capabilities.allowsTemporaryProcessing) {
             return@withContext StockProcessingResult.Failure(
                 title = "Usage Restricted",
@@ -156,7 +156,8 @@ class StockImageProcessingManager(
 
         val downloadResult = binaryDownloader.downloadImageBytes(
             url = readyPrep.downloadUrl,
-            allowedHostSuffixes = policy.allowedHostSuffixes
+            allowedHostSuffixes = policy.allowedHostSuffixes,
+            allowAnyPublicHttpsHost = policy.allowsAnyPublicHttpsHost
         )
         val payload = when (downloadResult) {
             is StockBinaryDownloadResult.Success -> downloadResult.payload
@@ -350,7 +351,7 @@ class StockImageProcessingManager(
                 )
             )
 
-        if (!StockUrlValidator.isAllowedHost(remoteUrl, policy.allowedHostSuffixes)) {
+        if (!policy.isAssetUrlAllowed(remoteUrl)) {
             return@withContext Result.failure(
                 StockBackgroundUnavailableException(
                     "Stock background URL failed ${metadata.provider.displayName} host validation."
@@ -361,7 +362,8 @@ class StockImageProcessingManager(
         val downloadResult = try {
             binaryDownloader.downloadImageBytes(
                 url = remoteUrl,
-                allowedHostSuffixes = policy.allowedHostSuffixes
+                allowedHostSuffixes = policy.allowedHostSuffixes,
+                allowAnyPublicHttpsHost = policy.allowsAnyPublicHttpsHost
             )
         } catch (cancelled: CancellationException) {
             throw cancelled

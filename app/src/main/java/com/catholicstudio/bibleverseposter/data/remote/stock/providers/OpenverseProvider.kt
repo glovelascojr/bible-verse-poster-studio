@@ -5,15 +5,15 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpEr
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpMethod
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRequest
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.pexels.PexelsResponseParser
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.pexels.PexelsSearchCache
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.openverse.OpenverseResponseParser
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.openverse.OpenverseSearchCache
 import com.catholicstudio.bibleverseposter.domain.model.StockImage
 import com.catholicstudio.bibleverseposter.domain.model.StockImageDownloadRequest
 import com.catholicstudio.bibleverseposter.domain.model.StockImageOrientation
 import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.model.StockImageSearchRequest
 import com.catholicstudio.bibleverseposter.domain.model.StockProviderStatus
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.StockBackgroundProvider
 import com.catholicstudio.bibleverseposter.domain.stock.StockDownloadPreparationResult
 import com.catholicstudio.bibleverseposter.domain.stock.StockDownloadTrackingResult
@@ -23,30 +23,35 @@ import com.catholicstudio.bibleverseposter.domain.stock.StockProviderConfigProvi
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderRuntimeConfig
 import com.catholicstudio.bibleverseposter.domain.stock.StockSearchResult
 import com.catholicstudio.bibleverseposter.domain.stock.StockUrlValidator
-import kotlin.jvm.Volatile
 
 /**
- * Pexels API adapter backed by https://www.pexels.com/api/documentation/.
- * Supports secure backend proxy or development-only local key testing,
- * honors X-Ratelimit-* headers, caches metadata briefly to protect quota,
- * and enforces Pexels attribution and usage restrictions.
+ * Openverse API v1 adapter backed by https://api.openverse.org/v1/.
+ *
+ * Authentication & compliance design:
+ * - Supports credential-free public search via [StockProviderAuthMode.PublicAnonymous] against
+ *   `/v1/images/` (where `v1` is strictly the API version path segment, never an API credential),
+ *   as well as optional [StockProviderAuthMode.BackendProxy].
+ * - Maps `page_size` (max 20 anonymous), `page`, `aspect_ratio` (`tall`/`wide`/`square`), and
+ *   `mature=false` when Safe Search is active.
+ * - Preserves creator, source link, and license metadata; blocks embedding when a work's license
+ *   is missing/unspecified or NoDerivatives (-ND).
  */
-class PexelsProvider(
+class OpenverseProvider(
     private val configProvider: StockProviderConfigProvider,
     private val httpClient: StockHttpClient,
-    override val compliancePolicy: StockProviderCompliancePolicy = PexelsCompliancePolicy,
-    private val searchCache: PexelsSearchCache = PexelsSearchCache(),
+    override val compliancePolicy: StockProviderCompliancePolicy = OpenverseCompliancePolicy,
+    private val searchCache: OpenverseSearchCache = OpenverseSearchCache(),
     private val searchEndpointUrl: String = OFFICIAL_SEARCH_ENDPOINT_URL,
     private val clockEpochSeconds: () -> Long = { System.currentTimeMillis() / 1000L }
 ) : StockBackgroundProvider {
 
-    override val provider: StockImageProvider = StockImageProvider.PEXELS
-
-    @Volatile
-    private var rateLimitResetAtEpochSec: Long? = null
+    override val provider: StockImageProvider = StockImageProvider.OPENVERSE
 
     @Volatile
     private var rateLimitRemaining: Long? = null
+
+    @Volatile
+    private var rateLimitResetAtEpochSec: Long? = null
 
     override suspend fun getStatus(): StockProviderStatus {
         val config = configProvider.getConfig(provider)
@@ -60,10 +65,10 @@ class PexelsProvider(
                 reason = "Search query must not be blank."
             )
         }
-        if (request.perPage < MIN_PEXELS_PER_PAGE || request.perPage > compliancePolicy.maxAllowedPerPage) {
+        if (request.perPage < MIN_OPENVERSE_PER_PAGE || request.perPage > compliancePolicy.maxAllowedPerPage) {
             return StockSearchResult.ValidationError(
                 provider = provider,
-                reason = "Pexels perPage must be between $MIN_PEXELS_PER_PAGE and ${compliancePolicy.maxAllowedPerPage}."
+                reason = "Openverse API page_size must be between $MIN_OPENVERSE_PER_PAGE and ${compliancePolicy.maxAllowedPerPage}."
             )
         }
 
@@ -87,16 +92,24 @@ class PexelsProvider(
         val httpRequest = buildSearchHttpRequest(config, request)
             ?: return StockSearchResult.NotConfigured(
                 provider = provider,
-                reason = "Pexels API configuration is missing or invalid."
+                reason = "Openverse endpoint configuration is invalid."
             )
 
         return when (val httpResult = httpClient.execute(httpRequest)) {
             is StockHttpResult.Success -> {
                 updateRateLimitSnapshot(httpResult.response.headers)
-                val parsed = PexelsResponseParser.parseSearchPage(
-                    jsonBody = httpResult.response.body,
-                    request = request
-                )
+                val parsed = if (NormalizedStockProxyResponseParser.isNormalizedPayload(httpResult.response.body)) {
+                    NormalizedStockProxyResponseParser.parseSearchPage(
+                        jsonBody = httpResult.response.body,
+                        expectedProvider = provider,
+                        request = request
+                    )
+                } else {
+                    OpenverseResponseParser.parseSearchPage(
+                        jsonBody = httpResult.response.body,
+                        request = request
+                    )
+                }
                 parsed.fold(
                     onSuccess = { page ->
                         searchCache.put(request, page)
@@ -106,7 +119,7 @@ class PexelsProvider(
                         StockSearchResult.NetworkError(
                             provider = provider,
                             httpStatusCode = httpResult.response.statusCode,
-                            safeMessage = "Received invalid JSON data from Pexels."
+                            safeMessage = "Received invalid JSON data from Openverse."
                         )
                     }
                 )
@@ -121,16 +134,16 @@ class PexelsProvider(
         if (request.image.provider != provider) {
             return StockDownloadPreparationResult.ComplianceRejected(
                 provider = provider,
-                reason = "Image belongs to ${request.image.provider.displayName}, not Pexels."
+                reason = "Image belongs to ${request.image.provider.displayName}, not Openverse."
             )
         }
 
-        val complianceCheck = compliancePolicy.validateCompliance(request.image)
-        if (complianceCheck.isFailure) {
+        val workspaceCheck = OpenverseCompliancePolicy.validateWorkspaceUse(request.image)
+        if (workspaceCheck.isFailure) {
             return StockDownloadPreparationResult.ComplianceRejected(
                 provider = provider,
-                reason = complianceCheck.exceptionOrNull()?.message
-                    ?: "Image failed Pexels compliance checks."
+                reason = workspaceCheck.exceptionOrNull()?.message
+                    ?: "Openverse image license is missing, unverified, or forbids derivative poster use."
             )
         }
 
@@ -145,10 +158,10 @@ class PexelsProvider(
                 StockDownloadPreparationResult.Disabled(provider, status.reason)
             StockProviderStatus.Available -> {
                 val url = request.resolvedDownloadUrl
-                if (url == null || !StockUrlValidator.isAllowedHost(url, compliancePolicy.allowedHostSuffixes)) {
+                if (url == null || !compliancePolicy.isAssetUrlAllowed(url)) {
                     StockDownloadPreparationResult.ComplianceRejected(
                         provider = provider,
-                        reason = "Missing or non-Pexels HTTPS image URL."
+                        reason = "Missing or unsafe HTTPS image URL for Openverse work."
                     )
                 } else {
                     StockDownloadPreparationResult.Ready(
@@ -157,7 +170,10 @@ class PexelsProvider(
                         targetMaxEdgePx = request.targetMaxEdgePx,
                         requiresDownloadTracking = false,
                         downloadTrackingEndpoint = null,
-                        attributionText = compliancePolicy.formatAttribution(request.image.attribution)
+                        attributionText = OpenverseCompliancePolicy.formatAttributionWithLicense(
+                            attribution = request.image.attribution,
+                            licenseName = request.image.licenseInfo.licenseName
+                        )
                     )
                 }
             }
@@ -171,7 +187,7 @@ class PexelsProvider(
         if (image.provider != provider) {
             return StockDownloadTrackingResult.ValidationError(
                 provider = provider,
-                reason = "Image belongs to ${image.provider.displayName}, not Pexels."
+                reason = "Image belongs to ${image.provider.displayName}, not Openverse."
             )
         }
         return StockDownloadTrackingResult.NotRequired(provider)
@@ -181,14 +197,14 @@ class PexelsProvider(
         return when {
             !config.enabled && !config.isConfigured() ->
                 StockProviderStatus.NotConfigured(
-                    config.disabledReason ?: "Pexels integration is not configured."
+                    config.disabledReason ?: "Openverse integration is not configured."
                 )
             !config.enabled ->
                 StockProviderStatus.Disabled(
-                    config.disabledReason ?: "Pexels provider is currently disabled."
+                    config.disabledReason ?: "Openverse provider is currently disabled."
                 )
             !config.isConfigured() ->
-                StockProviderStatus.NotConfigured("Pexels API configuration is missing.")
+                StockProviderStatus.NotConfigured("Openverse API configuration is missing.")
             else -> {
                 val remaining = rateLimitRemaining
                 val resetAt = rateLimitResetAtEpochSec
@@ -196,7 +212,7 @@ class PexelsProvider(
                 if (remaining != null && remaining <= 0L && resetAt != null && resetAt > now) {
                     StockProviderStatus.RateLimited(
                         retryAfterSeconds = (resetAt - now).coerceAtLeast(1L),
-                        reason = "Pexels API rate limit quota reached. Please retry after reset."
+                        reason = "Openverse API rate limit reached. Please retry after reset."
                     )
                 } else {
                     StockProviderStatus.Available
@@ -210,25 +226,40 @@ class PexelsProvider(
         request: StockImageSearchRequest
     ): StockHttpRequest? {
         val params = linkedMapOf(
-            "query" to request.normalizedQuery,
+            "q" to request.normalizedQuery,
             "page" to request.page.toString(),
-            "per_page" to request.perPage.toString()
+            "page_size" to request.perPage.toString()
         )
-        mapOrientation(request.orientation)?.let { orientationParam ->
-            params["orientation"] = orientationParam
+        mapAspectRatio(request.orientation)?.let { aspect ->
+            params["aspect_ratio"] = aspect
+        }
+        if (request.safeSearchOnly) {
+            params["mature"] = "false"
         }
 
         return when (val authMode = config.authMode) {
             StockProviderAuthMode.Unconfigured -> null
+            StockProviderAuthMode.PublicAnonymous -> {
+                if (!StockUrlValidator.isValidHttpsUrl(searchEndpointUrl)) return null
+                StockHttpRequest(
+                    url = searchEndpointUrl,
+                    method = StockHttpMethod.GET,
+                    headers = mapOf("Accept" to "application/json"),
+                    queryParameters = params
+                )
+            }
             is StockProviderAuthMode.BackendProxy -> {
                 val proxyBase = StockUrlValidator.sanitizeHttpsUrlOrNull(authMode.proxyBaseUrl)
                     ?: return null
-                val endpoint = if (proxyBase.endsWith("/search") || proxyBase.endsWith("/v1/search")) {
+                val endpoint = if (proxyBase.endsWith("/images") ||
+                    proxyBase.endsWith("/images/")
+                ) {
                     proxyBase
                 } else {
-                    "${proxyBase.trimEnd('/')}/search"
+                    "${proxyBase.trimEnd('/')}/images/"
                 }
                 val headers = buildMap {
+                    put("Accept", "application/json")
                     authMode.clientToken?.takeIf { !it.isBlank }?.useSecret { token ->
                         put("Authorization", "Bearer $token")
                     }
@@ -243,10 +274,10 @@ class PexelsProvider(
             is StockProviderAuthMode.UserProvidedDevKey -> {
                 if (authMode.apiKey.isBlank) return null
                 if (!StockUrlValidator.isValidHttpsUrl(searchEndpointUrl)) return null
-                // Official Pexels API expects the API key directly in the Authorization header
                 val headers = buildMap {
-                    authMode.apiKey.useSecret { key ->
-                        put("Authorization", key)
+                    put("Accept", "application/json")
+                    authMode.apiKey.useSecret { token ->
+                        put("Authorization", "Bearer $token")
                     }
                 }
                 StockHttpRequest(
@@ -259,10 +290,10 @@ class PexelsProvider(
         }
     }
 
-    private fun mapOrientation(orientation: StockImageOrientation): String? = when (orientation) {
+    private fun mapAspectRatio(orientation: StockImageOrientation): String? = when (orientation) {
         StockImageOrientation.ANY -> null
-        StockImageOrientation.PORTRAIT -> "portrait"
-        StockImageOrientation.LANDSCAPE -> "landscape"
+        StockImageOrientation.PORTRAIT -> "tall"
+        StockImageOrientation.LANDSCAPE -> "wide"
         StockImageOrientation.SQUARE -> "square"
     }
 
@@ -289,17 +320,18 @@ class PexelsProvider(
             is StockHttpError.Unauthorized ->
                 StockSearchResult.NotConfigured(
                     provider = provider,
-                    reason = "Pexels authorization failed (HTTP ${error.statusCode}). Check API configuration."
+                    reason = "Openverse authorization rejected (HTTP ${error.statusCode})."
                 )
             is StockHttpError.RateLimited -> {
-                error.retryAfterSeconds?.let { retry ->
+                val waitSec = error.retryAfterSeconds
+                if (waitSec != null) {
                     rateLimitRemaining = 0L
-                    rateLimitResetAtEpochSec = clockEpochSeconds() + retry
+                    rateLimitResetAtEpochSec = clockEpochSeconds() + waitSec
                 }
                 StockSearchResult.RateLimited(
                     provider = provider,
-                    retryAfterSeconds = error.retryAfterSeconds,
-                    reason = "Pexels API rate limit reached. Please wait before searching again."
+                    retryAfterSeconds = waitSec,
+                    reason = "Openverse rate limit reached. Please wait before searching again."
                 )
             }
             is StockHttpError.ClientError ->
@@ -320,7 +352,7 @@ class PexelsProvider(
     }
 
     companion object {
-        const val OFFICIAL_SEARCH_ENDPOINT_URL = "https://api.pexels.com/v1/search"
-        const val MIN_PEXELS_PER_PAGE = 1
+        const val OFFICIAL_SEARCH_ENDPOINT_URL = "https://api.openverse.org/v1/images/"
+        const val MIN_OPENVERSE_PER_PAGE = 1
     }
 }

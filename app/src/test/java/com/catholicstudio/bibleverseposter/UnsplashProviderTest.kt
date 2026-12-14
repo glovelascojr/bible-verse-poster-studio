@@ -11,7 +11,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRe
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResponse
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.unsplash.UnsplashSearchCache
@@ -640,7 +640,7 @@ class UnsplashProviderTest {
         assertTrue(cancelled.get())
         assertTrue(caughtCancellation)
 
-        // Confirm independent configurability across Pixabay, Pexels, and Unsplash
+        // Confirm independent configurability across Pixabay, Openverse, and Unsplash
         val configProvider = InMemoryStockProviderConfigProvider(
             mapOf(
                 StockImageProvider.PIXABAY to StockProviderRuntimeConfig(
@@ -648,10 +648,10 @@ class UnsplashProviderTest {
                     enabled = true,
                     authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("pixabay-dummy"))
                 ),
-                StockImageProvider.PEXELS to StockProviderRuntimeConfig(
-                    provider = StockImageProvider.PEXELS,
+                StockImageProvider.OPENVERSE to StockProviderRuntimeConfig(
+                    provider = StockImageProvider.OPENVERSE,
                     enabled = false,
-                    authMode = StockProviderAuthMode.BackendProxy("https://proxy.example.org/pexels")
+                    authMode = StockProviderAuthMode.PublicAnonymous
                 )
                 // UNSPLASH intentionally unconfigured
             )
@@ -659,12 +659,12 @@ class UnsplashProviderTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, okHttpClient),
-                PexelsProvider(configProvider, okHttpClient),
+                OpenverseProvider(configProvider, okHttpClient),
                 UnsplashProvider(configProvider, okHttpClient)
             )
         )
         assertTrue(registry.getProvider(StockImageProvider.PIXABAY).getStatus() is StockProviderStatus.Available)
-        assertTrue(registry.getProvider(StockImageProvider.PEXELS).getStatus() is StockProviderStatus.Disabled)
+        assertTrue(registry.getProvider(StockImageProvider.OPENVERSE).getStatus() is StockProviderStatus.Disabled)
         assertTrue(registry.getProvider(StockImageProvider.UNSPLASH).getStatus() is StockProviderStatus.NotConfigured)
     }
 }

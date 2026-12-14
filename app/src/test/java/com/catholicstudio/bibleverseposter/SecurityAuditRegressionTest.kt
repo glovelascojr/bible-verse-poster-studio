@@ -83,36 +83,36 @@ class SecurityAuditRegressionTest {
     @Test
     fun `stock url validator blocks ipv6 bracketed, zone-id, ula, ipv4-mapped, hex, integer, octal, and metadata urls`() {
         val disallowedUrls = listOf(
-            "http://api.pexels.com/v1/search",
-            "https://[::1]/v1/search",
-            "https://[::]/v1/search",
-            "https://[fe80::1]/v1/search",
-            "https://[fe80::1%25eth0]/v1/search",
-            "https://[fc00::1]/v1/search",
-            "https://[fd12:3456:789a::1]/v1/search",
-            "https://[::ffff:127.0.0.1]/v1/search",
-            "https://[::ffff:10.0.0.1]/v1/search",
+            "http://api.openverse.org/v1/images/",
+            "https://[::1]/v1/images/",
+            "https://[::]/v1/images/",
+            "https://[fe80::1]/v1/images/",
+            "https://[fe80::1%25eth0]/v1/images/",
+            "https://[fc00::1]/v1/images/",
+            "https://[fd12:3456:789a::1]/v1/images/",
+            "https://[::ffff:127.0.0.1]/v1/images/",
+            "https://[::ffff:10.0.0.1]/v1/images/",
             "https://[::ffff:169.254.169.254]/latest/meta-data",
-            "https://[64:ff9b::127.0.0.1]/v1/search",
-            "https://[2002:7f00:0001::]/v1/search",
-            "https://[ff02::1]/v1/search",
-            "https://0x7f000001/v1/search",
-            "https://2130706433/v1/search",
-            "https://0177.0.0.1/v1/search",
-            "https://127.1/v1/search",
-            "https://127.0.0.1./v1/search",
-            "https://localhost./v1/search",
-            "https://api.localhost/v1/search",
-            "https://device.local/v1/search",
+            "https://[64:ff9b::127.0.0.1]/v1/images/",
+            "https://[2002:7f00:0001::]/v1/images/",
+            "https://[ff02::1]/v1/images/",
+            "https://0x7f000001/v1/images/",
+            "https://2130706433/v1/images/",
+            "https://0177.0.0.1/v1/images/",
+            "https://127.1/v1/images/",
+            "https://127.0.0.1./v1/images/",
+            "https://localhost./v1/images/",
+            "https://api.localhost/v1/images/",
+            "https://device.local/v1/images/",
             "https://metadata.google.internal/computeMetadata/v1/",
             "https://service.internal/proxy",
-            "https://100.64.0.1/v1/search",
-            "https://0.0.0.0/v1/search",
-            "https://192.168.1.10/v1/search",
-            "https://172.16.0.5/v1/search",
+            "https://100.64.0.1/v1/images/",
+            "https://0.0.0.0/v1/images/",
+            "https://192.168.1.10/v1/images/",
+            "https://172.16.0.5/v1/images/",
             "https://169.254.169.254/latest/meta-data",
-            "https://api.pexels.com\\@localhost/v1/search",
-            "https://user:pass@api.pexels.com/v1/search"
+            "https://api.openverse.org\\@localhost/v1/images/",
+            "https://user:pass@api.openverse.org/v1/images/"
         )
 
         disallowedUrls.forEach { url ->
@@ -127,7 +127,7 @@ class SecurityAuditRegressionTest {
         assertTrue(rejectedProxy.isFailure)
 
         // Legitimate public provider URLs remain accepted
-        assertTrue(StockUrlValidator.isValidHttpsUrl("https://api.pexels.com/v1/search"))
+        assertTrue(StockUrlValidator.isValidHttpsUrl("https://api.openverse.org/v1/images/"))
         assertTrue(StockUrlValidator.isAllowedHost("https://images.unsplash.com/photo-1", setOf("unsplash.com")))
         assertTrue(StockUrlValidator.isAllowedHost("https://cdn.pixabay.com/photo.jpg", setOf("pixabay.com")))
         assertFalse(StockUrlValidator.isAllowedHost("https://evil-unsplash.com/photo.jpg", setOf("unsplash.com")))
@@ -147,7 +147,7 @@ class SecurityAuditRegressionTest {
             """
             [
               {
-                "stableId": "pexels:999",
+                "stableId": "openverse:999",
                 "fileName": "../outside_stock_victim.txt",
                 "expiresAtEpochMs": ${System.currentTimeMillis() + 3600_000L},
                 "lastAccessedEpochMs": ${System.currentTimeMillis()},
@@ -157,10 +157,10 @@ class SecurityAuditRegressionTest {
             """.trimIndent()
         )
 
-        assertNull(manager.getTempFileIfFresh("pexels:999"))
+        assertNull(manager.getTempFileIfFresh("openverse:999"))
         assertTrue("Outside file must NOT be touched or deleted by getTempFileIfFresh", outsideFile.exists())
 
-        manager.deleteTempFile("pexels:999")
+        manager.deleteTempFile("openverse:999")
         assertTrue("Outside file must NOT be deleted by deleteTempFile", outsideFile.exists())
 
         manager.pruneExpiredAndUnreferenced(emptySet())
@@ -319,7 +319,7 @@ class SecurityAuditRegressionTest {
         assertEquals("Unsupported image format: image/gif. Supported formats: JPEG, PNG, WebP.", clean)
 
         val rawWithPathAndToken =
-            "Failed writing /data/user/0/com.catholicstudio.bibleverseposter/files/saved_posters/a.png while calling https://api.pexels.com/v1?api_key=SECRET123 with Bearer MYTOKEN"
+            "Failed writing /data/user/0/com.catholicstudio.bibleverseposter/files/saved_posters/a.png while calling https://api.unsplash.com/photos?api_key=SECRET123 with Bearer MYTOKEN"
         val scrubbed = UiErrorSanitizer.sanitize(rawWithPathAndToken, "Fallback")
         assertFalse(scrubbed.contains("/data/user/0"))
         assertFalse(scrubbed.contains("saved_posters/a.png"))

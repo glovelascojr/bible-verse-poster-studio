@@ -127,14 +127,14 @@ class Phase10AReleasePreconditionTest {
             assertTrue(ctx.getString(R.string.library_card_more_cd, "Psalm 23").contains("Psalm 23"))
             assertTrue(ctx.getString(R.string.library_delete_dialog_body, "Psalm 23").contains("Psalm 23"))
             assertTrue(ctx.getString(R.string.export_resolution_badge, "1080x1350").contains("1080x1350"))
-            assertTrue(ctx.getString(R.string.themes_stock_handoff_banner, "Sky", "Pexels").contains("Pexels"))
-            assertTrue(ctx.getString(R.string.themes_stock_processing_body, "Sky", "Pexels").contains("Sky"))
+            assertTrue(ctx.getString(R.string.themes_stock_handoff_banner, "Sky", "Openverse").contains("Openverse"))
+            assertTrue(ctx.getString(R.string.themes_stock_processing_body, "Sky", "Openverse").contains("Sky"))
             assertTrue(ctx.getString(R.string.editor_stock_credit_required_note, "Unsplash").contains("Unsplash"))
-            assertTrue(ctx.getString(R.string.editor_stock_unavailable_banner, "Pexels").contains("Pexels"))
+            assertTrue(ctx.getString(R.string.editor_stock_unavailable_banner, "Openverse").contains("Openverse"))
             assertTrue(ctx.getString(R.string.export_stock_attribution_label, "Jane").contains("Jane"))
             assertTrue(ctx.getString(R.string.stock_results_count, 12).contains("12"))
             assertTrue(ctx.getString(R.string.stock_results_showing, 8).contains("8"))
-            assertTrue(ctx.getString(R.string.stock_preview_open_source, "Pexels").contains("Pexels"))
+            assertTrue(ctx.getString(R.string.stock_preview_open_source, "Openverse").contains("Openverse"))
             assertTrue(ctx.getString(R.string.auto_design_preview_partial_banner, 4, 1).contains("4"))
             assertTrue(ctx.getString(R.string.auto_design_preview_inspecting_footer, "Editorial").contains("Editorial"))
             assertTrue(ctx.getString(R.string.auto_design_preview_selected_for_apply, "Editorial").contains("Editorial"))
@@ -221,6 +221,11 @@ class Phase10AReleasePreconditionTest {
         composeTestRule.onNodeWithTag("create_list").performScrollToNode(hasTestTag("create_continue_button"))
         composeTestRule.onNodeWithTag("create_continue_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("stage_preview_list")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
 
         composeTestRule.onNodeWithTag("stage_preview_list")
             .performScrollToNode(hasTestTag("stage_preview_open_editor_button"))
@@ -308,6 +313,11 @@ class Phase10AReleasePreconditionTest {
         composeTestRule.onNodeWithText("Magpatuloy").assertIsDisplayed()
         composeTestRule.onNodeWithTag("create_continue_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("stage_preview_list")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
 
         composeTestRule.onNodeWithText("Handa na ang Draft para sa Editor").assertIsDisplayed()
         composeTestRule.onNodeWithTag("stage_preview_list")
@@ -320,6 +330,11 @@ class Phase10AReleasePreconditionTest {
             .performScrollToNode(hasTestTag("stage_preview_open_editor_button"))
         composeTestRule.onNodeWithTag("stage_preview_open_editor_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("editor_auto_design_toolbar_button")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
 
         composeTestRule.onNodeWithTag("editor_auto_design_toolbar_button").assertIsDisplayed()
         composeTestRule.onNodeWithText("5 Preview").assertIsDisplayed()

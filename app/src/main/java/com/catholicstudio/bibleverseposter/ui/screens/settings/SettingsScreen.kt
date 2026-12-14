@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,10 +44,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.catholicstudio.bibleverseposter.domain.model.AppThemeMode
 import com.catholicstudio.bibleverseposter.domain.model.AspectRatioPreset
 import com.catholicstudio.bibleverseposter.domain.model.PosterDraft
+import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
+import com.catholicstudio.bibleverseposter.domain.model.StockProviderStatus
 import com.catholicstudio.bibleverseposter.ui.components.StudioSectionHeader
 import com.example.BuildConfig
 import com.example.R
@@ -58,6 +65,7 @@ fun SettingsScreen(
     onDefaultLanguageSelected: (String) -> Unit,
     onDefaultAspectRatioSelected: (AspectRatioPreset) -> Unit,
     modifier: Modifier = Modifier,
+    onStockProviderToggled: (StockImageProvider, Boolean) -> Unit = { _, _ -> },
     backupState: BackupRestoreUiState = BackupRestoreUiState(),
     onCreateBackupClicked: () -> Unit = {},
     onCreateDocumentPickerLaunched: () -> Unit = {},
@@ -188,6 +196,34 @@ fun SettingsScreen(
                                 )
                             )
                         }
+                    }
+                }
+            }
+
+            if (uiState.stockProviders.isNotEmpty()) {
+                item(key = "stock_providers") {
+                    SettingsSectionCard(
+                        icon = Icons.Outlined.ImageSearch,
+                        title = stringResource(R.string.settings_stock_title),
+                        subtitle = stringResource(R.string.settings_stock_subtitle)
+                    ) {
+                        uiState.stockProviders.forEachIndexed { index, item ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 2.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                            }
+                            StockProviderSettingRow(
+                                item = item,
+                                onToggle = { checked -> onStockProviderToggled(item.provider, checked) }
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_stock_credentials_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -400,5 +436,88 @@ private fun SettingsInfoRow(
                     .let { if (valueTestTag != null) it.testTag(valueTestTag) else it }
             )
         }
+    }
+}
+
+@Composable
+private fun StockProviderSettingRow(
+    item: StockProviderSettingItem,
+    onToggle: (Boolean) -> Unit
+) {
+    val descriptionRes = when (item.provider) {
+        StockImageProvider.PIXABAY -> R.string.settings_stock_desc_pixabay
+        StockImageProvider.UNSPLASH -> R.string.settings_stock_desc_unsplash
+        StockImageProvider.OPENVERSE -> R.string.settings_stock_desc_openverse
+    }
+    val (statusLabelRes, badgeBg, badgeFg) = when (item.status) {
+        StockProviderStatus.Available -> Triple(
+            R.string.settings_stock_status_available,
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        is StockProviderStatus.Disabled -> Triple(
+            R.string.settings_stock_status_disabled,
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        is StockProviderStatus.NotConfigured,
+        is StockProviderStatus.RateLimited,
+        is StockProviderStatus.Unavailable -> Triple(
+            R.string.settings_stock_status_not_configured,
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    val toggleCd = stringResource(R.string.settings_stock_toggle_cd, item.provider.displayName)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_stock_provider_${item.provider.id}"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = item.provider.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = badgeBg,
+                    modifier = Modifier.testTag("settings_stock_status_${item.provider.id}")
+                ) {
+                    Text(
+                        text = stringResource(statusLabelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                text = stringResource(descriptionRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = item.isEnabled,
+            onCheckedChange = onToggle,
+            enabled = item.canToggle,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = toggleCd }
+                .testTag("settings_stock_switch_${item.provider.id}")
+        )
     }
 }

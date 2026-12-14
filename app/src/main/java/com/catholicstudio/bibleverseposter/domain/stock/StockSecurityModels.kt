@@ -66,7 +66,7 @@ object StockUrlValidator {
     )
 
     private val BEARER_OR_CLIENT_ID_REGEX = Regex(
-        pattern = "(?i)(Bearer|Client-ID)\\s+[A-Za-z0-9._~+/=-]+"
+        pattern = "(?i)(Bearer|Client-ID)\\s*:?\\s+[A-Za-z0-9._~+/=-]+"
     )
 
     fun isValidHttpsUrl(rawUrl: String?): Boolean {
@@ -103,6 +103,15 @@ object StockUrlValidator {
             val cleanSuffix = suffix.lowercase(Locale.ROOT).trimEnd('.')
             host == cleanSuffix || host.endsWith(".$cleanSuffix")
         }
+    }
+
+    fun isAllowedProviderUrl(
+        rawUrl: String?,
+        allowedHostSuffixes: Set<String>,
+        allowAnyPublicHttpsHost: Boolean
+    ): Boolean {
+        if (!isValidHttpsUrl(rawUrl)) return false
+        return if (allowAnyPublicHttpsHost) true else isAllowedHost(rawUrl, allowedHostSuffixes)
     }
 
     fun redactSensitiveUrl(rawUrl: String?): String {
@@ -291,6 +300,11 @@ sealed class StockProviderAuthMode {
     }
 
     /**
+     * Public API access requiring zero credentials or API keys (e.g., Openverse anonymous API v1).
+     */
+    data object PublicAnonymous : StockProviderAuthMode()
+
+    /**
      * Development-only local testing key configuration.
      * Not secure for production APK distribution; production builds should use [BackendProxy].
      */
@@ -310,6 +324,7 @@ data class StockProviderRuntimeConfig(
 ) {
     fun isConfigured(): Boolean = when (authMode) {
         StockProviderAuthMode.Unconfigured -> false
+        StockProviderAuthMode.PublicAnonymous -> true
         is StockProviderAuthMode.BackendProxy -> StockUrlValidator.isValidHttpsUrl(authMode.proxyBaseUrl)
         is StockProviderAuthMode.UserProvidedDevKey -> !authMode.apiKey.isBlank
     }

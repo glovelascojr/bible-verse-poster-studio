@@ -21,7 +21,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRe
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResponse
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
@@ -116,10 +116,10 @@ class StockBrowserUiRobolectricTest {
                     enabled = false,
                     authMode = StockProviderAuthMode.Unconfigured
                 ),
-                StockImageProvider.PEXELS to StockProviderRuntimeConfig(
-                    provider = StockImageProvider.PEXELS,
+                StockImageProvider.OPENVERSE to StockProviderRuntimeConfig(
+                    provider = StockImageProvider.OPENVERSE,
                     enabled = false,
-                    authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("dummy-pe"))
+                    authMode = StockProviderAuthMode.PublicAnonymous
                 ),
                 StockImageProvider.UNSPLASH to StockProviderRuntimeConfig(
                     provider = StockImageProvider.UNSPLASH,
@@ -131,7 +131,7 @@ class StockBrowserUiRobolectricTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, fakeClient),
-                PexelsProvider(configProvider, fakeClient),
+                OpenverseProvider(configProvider, fakeClient),
                 UnsplashProvider(configProvider, fakeClient)
             )
         )
@@ -166,13 +166,13 @@ class StockBrowserUiRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        // Provider statuses reflect independent states: Pixabay Not configured, Pexels Disabled, Unsplash Available
+        // Provider statuses reflect independent states: Pixabay Not configured, Openverse Disabled, Unsplash Available
         composeTestRule.onNodeWithTag("stock_results_grid")
             .performScrollToNode(hasTestTag("stock_status_pixabay"))
         composeTestRule.onNodeWithTag("stock_status_pixabay").assertIsDisplayed()
         composeTestRule.onNodeWithTag("stock_results_grid")
-            .performScrollToNode(hasTestTag("stock_status_pexels"))
-        composeTestRule.onNodeWithTag("stock_status_pexels").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("stock_status_openverse"))
+        composeTestRule.onNodeWithTag("stock_status_openverse").assertIsDisplayed()
         composeTestRule.onNodeWithTag("stock_results_grid")
             .performScrollToNode(hasTestTag("stock_status_unsplash"))
         composeTestRule.onNodeWithTag("stock_status_unsplash").assertIsDisplayed()

@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -18,6 +19,19 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+
+    val envProps = Properties().apply {
+      val envFile = rootProject.file(".env")
+      if (envFile.isFile) {
+        envFile.inputStream().use { load(it) }
+      }
+    }
+    val stockProxyBaseUrl = (
+      System.getenv("CLOUDFLARE_STOCK_PROXY_BASE_URL")
+        ?: envProps.getProperty("CLOUDFLARE_STOCK_PROXY_BASE_URL")
+        ?: ""
+      ).trim().trim('"').replace("\\", "\\\\").replace("\"", "\\\"")
+    buildConfigField("String", "CLOUDFLARE_STOCK_PROXY_BASE_URL", "\"$stockProxyBaseUrl\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -82,7 +96,7 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("CLOUDFLARE_STOCK_PROXY_BASE_URL")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -125,6 +139,7 @@ dependencies {
   // implementation(libs.androidx.credentials.play.services)
   // implementation(libs.googleid)
   // implementation(libs.firebase.appcheck.recaptcha)
+  // implementation(libs.firebase.appcheck.playintegrity)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)

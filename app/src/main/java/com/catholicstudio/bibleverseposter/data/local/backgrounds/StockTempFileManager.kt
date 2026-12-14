@@ -8,7 +8,7 @@ import java.util.UUID
 
 /**
  * Manages ephemeral, app-private temporary files under `cacheDir/stock_temp` for
- * stock providers whose policies permit short-lived local processing caches (e.g. Pixabay, Pexels).
+ * stock providers whose policies permit short-lived local processing caches (when policy allows).
  *
  * Strictly enforced rules:
  * - Uses `cacheDir/stock_temp` only (never `filesDir/imported_backgrounds` or `saved_posters`).

@@ -24,7 +24,7 @@ import com.catholicstudio.bibleverseposter.domain.model.PosterTextAlign
 import com.catholicstudio.bibleverseposter.domain.model.PosterTextBlockTarget
 import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.model.TextBlockConfig
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.StockBackgroundUnavailableException
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderCompliancePolicy
 import com.catholicstudio.bibleverseposter.ui.components.BackgroundBitmapCache
@@ -63,10 +63,10 @@ class PosterExportRenderer(
                     "${metadata.provider.displayName} terms do not permit exporting this image inside a local PNG file."
                 )
             }
-            if (metadata.provider == StockImageProvider.PEXELS) {
-                PexelsCompliancePolicy.validateMeaningfulComposition(draft, editorState).getOrElse { err ->
+            if (metadata.provider == StockImageProvider.OPENVERSE) {
+                OpenverseCompliancePolicy.validateMeaningfulComposition(draft, editorState, metadata).getOrElse { err ->
                     throw StockBackgroundUnavailableException(
-                        err.message ?: "Pexels Terms require an original Bible verse poster composition with visible attribution."
+                        err.message ?: "Openverse compliance requires a compatible license, verse composition, and visible attribution."
                     )
                 }
             }

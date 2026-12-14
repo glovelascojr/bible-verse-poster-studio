@@ -21,7 +21,7 @@ import com.catholicstudio.bibleverseposter.domain.model.StockImage
 import com.catholicstudio.bibleverseposter.domain.model.StockImageAttribution
 import com.catholicstudio.bibleverseposter.domain.model.StockImageDownloadRequest
 import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.PixabayCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.StockDownloadPreparationResult
 import com.catholicstudio.bibleverseposter.domain.stock.StockProviderAuthMode
@@ -72,7 +72,7 @@ class Phase6GValidationTest {
         assertTrue(client.callTimeoutMillis > 0)
 
         val disallowedUrls = listOf(
-            "http://images.pexels.com/photos/1/pexels-photo-1.jpeg",
+            "http://api.openverse.org/v1/images/",
             "https://localhost/image.jpg",
             "https://127.0.0.1/image.jpg",
             "https://192.168.1.25/image.jpg"
@@ -243,7 +243,7 @@ class Phase6GValidationTest {
     }
 
     @Test
-    fun `provider compliance matrix enforces strict separation across Pixabay Pexels and Unsplash`() = runTest {
+    fun `provider compliance matrix enforces strict separation across Pixabay Openverse and Unsplash`() = runTest {
         // 1. Pixabay: search-preview only
         val pixabayCaps = PixabayCompliancePolicy.capabilities
         assertTrue(pixabayCaps.allowsRemotePreview)
@@ -298,15 +298,15 @@ class Phase6GValidationTest {
         val pixabayPrep = pixabayProvider.prepareDownload(StockImageDownloadRequest(pixabaySample))
         assertTrue(pixabayPrep is StockDownloadPreparationResult.ComplianceRejected)
 
-        // 2. Pexels: memory-only + meaningful Scripture composition + locked visible credit
-        val pexelsCaps = PexelsCompliancePolicy.capabilities
-        assertTrue(pexelsCaps.allowsImageByteFetch)
-        assertTrue(pexelsCaps.allowsBoundedMemoryCache)
-        assertFalse(pexelsCaps.allowsTemporaryDiskStorage)
-        assertTrue(pexelsCaps.allowsExportEmbedding)
-        assertTrue(pexelsCaps.requiresVisibleExportCredit)
-        assertFalse(pexelsCaps.allowsUserToHideExportCredit)
-        val blankVerseCheck = PexelsCompliancePolicy.validateMeaningfulComposition(
+        // 2. Openverse: memory-only + meaningful Scripture composition + per-work license checks + locked visible credit
+        val openverseCaps = OpenverseCompliancePolicy.capabilities
+        assertTrue(openverseCaps.allowsImageByteFetch)
+        assertTrue(openverseCaps.allowsBoundedMemoryCache)
+        assertFalse(openverseCaps.allowsTemporaryDiskStorage)
+        assertTrue(openverseCaps.allowsExportEmbedding)
+        assertTrue(openverseCaps.requiresVisibleExportCredit)
+        assertFalse(openverseCaps.allowsUserToHideExportCredit)
+        val blankVerseCheck = OpenverseCompliancePolicy.validateMeaningfulComposition(
             draft = PosterDraft(verseText = "   ", reference = "Psalm 1:1"),
             editorState = PosterEditorState()
         )

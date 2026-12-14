@@ -25,7 +25,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRe
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResponse
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.data.repository.LocalBackgroundRepository
@@ -42,7 +42,7 @@ import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.model.StockPosterBackgroundMetadata
 import com.catholicstudio.bibleverseposter.domain.repository.PreferencesRepository
 import com.catholicstudio.bibleverseposter.domain.repository.StudioPreferences
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.PixabayCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.RedactedCredential
 import com.catholicstudio.bibleverseposter.domain.stock.StockBackgroundUnavailableException
@@ -142,9 +142,9 @@ class StockPhase6FIntegrationTest {
     }
 
     @Test
-    fun `independent provider capabilities enforce distinct Pixabay Pexels and Unsplash rules`() {
+    fun `independent provider capabilities enforce distinct Pixabay Openverse and Unsplash rules`() {
         val pixabay = PixabayCompliancePolicy.capabilities
-        val pexels = PexelsCompliancePolicy.capabilities
+        val openverse = OpenverseCompliancePolicy.capabilities
         val unsplash = UnsplashCompliancePolicy.capabilities
 
         assertTrue(pixabay.allowsRemotePreview)
@@ -156,16 +156,16 @@ class StockPhase6FIntegrationTest {
         assertFalse(pixabay.requiresDownloadTracking)
         assertEquals(0L, pixabay.maxTempRetentionMs)
 
-        assertTrue(pexels.allowsRemotePreview)
-        assertTrue(pexels.allowsImageByteFetch)
-        assertTrue(pexels.allowsTemporaryProcessing)
-        assertTrue(pexels.allowsBoundedMemoryCache)
-        assertFalse(pexels.allowsTemporaryDiskStorage)
-        assertTrue(pexels.allowsExportEmbedding)
-        assertFalse(pexels.allowsUserToHideExportCredit)
-        assertTrue(pexels.requiresVisibleExportCredit)
-        assertFalse(pexels.requiresDownloadTracking)
-        assertEquals(0L, pexels.maxTempRetentionMs)
+        assertTrue(openverse.allowsRemotePreview)
+        assertTrue(openverse.allowsImageByteFetch)
+        assertTrue(openverse.allowsTemporaryProcessing)
+        assertTrue(openverse.allowsBoundedMemoryCache)
+        assertFalse(openverse.allowsTemporaryDiskStorage)
+        assertTrue(openverse.allowsExportEmbedding)
+        assertFalse(openverse.allowsUserToHideExportCredit)
+        assertTrue(openverse.requiresVisibleExportCredit)
+        assertFalse(openverse.requiresDownloadTracking)
+        assertEquals(0L, openverse.maxTempRetentionMs)
 
         assertTrue(unsplash.allowsRemotePreview)
         assertFalse(unsplash.allowsImageByteFetch)
@@ -179,7 +179,7 @@ class StockPhase6FIntegrationTest {
         assertTrue(unsplash.requiresHotlinkingForRemoteDisplay)
         assertEquals(0L, unsplash.maxTempRetentionMs)
 
-        listOf(pixabay, pexels, unsplash).forEach { cap ->
+        listOf(pixabay, openverse, unsplash).forEach { cap ->
             assertFalse(cap.allowsPermanentByteStorageInOfflineLibrary)
             assertFalse(cap.allowsPermanentHotlinking)
             assertFalse(cap.allowsStandaloneRedistribution)
@@ -333,7 +333,7 @@ class StockPhase6FIntegrationTest {
     }
 
     @Test
-    fun `compliance boundaries forbid disk temp files for all providers enforce Pixabay preview-only Pexels memory-only and Unsplash hotlink-only`() = runTest {
+    fun `compliance boundaries forbid disk temp files for all providers enforce Pixabay preview-only Openverse memory-only and Unsplash hotlink-only`() = runTest {
         var currentNowMs = 1_000_000L
         val tempManager = StockTempFileManager(context = context, clockMs = { currentNowMs })
         val validPng = createPngBytes(480, 640)
@@ -362,14 +362,14 @@ class StockPhase6FIntegrationTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, httpClient),
-                PexelsProvider(configProvider, httpClient),
+                OpenverseProvider(configProvider, httpClient),
                 UnsplashProvider(configProvider, httpClient)
             )
         )
         val manager = StockImageProcessingManager(registry, downloader, tempManager)
 
         val pixabayImg = createSampleStockImage(StockImageProvider.PIXABAY, "px-1")
-        val pexelsImg = createSampleStockImage(StockImageProvider.PEXELS, "pe-1")
+        val openverseImg = createSampleStockImage(StockImageProvider.OPENVERSE, "ov-1")
         val unsplashImg = createSampleStockImage(StockImageProvider.UNSPLASH, "un-1")
 
         // 1. Pixabay -> blocked cleanly as search-preview-only (0 binary downloads, 0 disk files)
@@ -378,12 +378,12 @@ class StockPhase6FIntegrationTest {
         assertEquals(0, binaryRequestCount.get())
         assertEquals(0, tempManager.listStoredFileCount())
 
-        // 2. Pexels -> downloads/decodes to memory cache only (0 disk temp files)
-        val peRes = manager.processConfirmedSelection(toHandoff(pexelsImg))
-        assertTrue(peRes is StockProcessingResult.Success)
+        // 2. Openverse (CC BY 4.0) -> downloads/decodes to memory cache only (0 disk temp files)
+        val ovRes = manager.processConfirmedSelection(toHandoff(openverseImg))
+        assertTrue(ovRes is StockProcessingResult.Success)
         assertEquals(1, binaryRequestCount.get())
         assertEquals(0, tempManager.listStoredFileCount())
-        assertNotNull(BackgroundBitmapCache.getCachedStockImageBitmap(pexelsImg.stableId, 720))
+        assertNotNull(BackgroundBitmapCache.getCachedStockImageBitmap(openverseImg.stableId, 720))
 
         // 3. Unsplash -> validates hotlink, triggers download_location, ZERO binary downloads, ZERO cache entries
         val unHandoff = toHandoff(unsplashImg)
@@ -403,17 +403,17 @@ class StockPhase6FIntegrationTest {
         assertEquals(0, File(context.filesDir, "saved_posters").listFiles()?.size ?: 0)
         assertEquals(0, database.importedBackgroundDao().observeAllImportedBackgrounds().first().size)
 
-        // Evict Pexels memory cache -> offline resolve fails cleanly (no raw disk cache), online re-fetches to memory
+        // Evict Openverse memory cache -> offline resolve fails cleanly (no raw disk cache), online re-fetches to memory
         BackgroundBitmapCache.clearStockEntries()
-        val peMeta = (peRes as StockProcessingResult.Success).metadata
+        val ovMeta = (ovRes as StockProcessingResult.Success).metadata
 
-        val peOffline = manager.resolveForRendering(peMeta, maxEdgePx = 720, allowNetworkFetch = false)
-        assertTrue(peOffline.isFailure)
-        assertTrue(peOffline.exceptionOrNull() is StockBackgroundUnavailableException)
+        val ovOffline = manager.resolveForRendering(ovMeta, maxEdgePx = 720, allowNetworkFetch = false)
+        assertTrue(ovOffline.isFailure)
+        assertTrue(ovOffline.exceptionOrNull() is StockBackgroundUnavailableException)
 
-        val peOnline = manager.resolveForRendering(peMeta, maxEdgePx = 720, allowNetworkFetch = true)
-        assertTrue(peOnline.isSuccess)
-        peOnline.getOrNull()?.recycle()
+        val ovOnline = manager.resolveForRendering(ovMeta, maxEdgePx = 720, allowNetworkFetch = true)
+        assertTrue(ovOnline.isSuccess)
+        ovOnline.getOrNull()?.recycle()
         assertEquals(0, tempManager.listStoredFileCount())
 
         // Unsplash never fetches image bytes via resolveForRendering
@@ -466,7 +466,7 @@ class StockPhase6FIntegrationTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, httpClient),
-                PexelsProvider(configProvider, httpClient),
+                OpenverseProvider(configProvider, httpClient),
                 unsplashProvider
             )
         )
@@ -587,7 +587,7 @@ class StockPhase6FIntegrationTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, httpClient),
-                PexelsProvider(configProvider, httpClient),
+                OpenverseProvider(configProvider, httpClient),
                 UnsplashProvider(configProvider, httpClient)
             )
         )
@@ -600,11 +600,11 @@ class StockPhase6FIntegrationTest {
         )
 
         val handoffStore = StockSelectionHandoffStore()
-        val pexelsHandoff = toHandoff(createSampleStockImage(StockImageProvider.PEXELS, "pe-draft-1"))
-        handoffStore.setPendingSelection(pexelsHandoff)
+        val openverseHandoff = toHandoff(createSampleStockImage(StockImageProvider.OPENVERSE, "ov-draft-1"))
+        handoffStore.setPendingSelection(openverseHandoff)
 
         // First attempt fails -> pre-existing built-in background & exact verse untouched
-        themesVm.onProcessStockHandoff(pexelsHandoff) { handoffStore.clearPendingSelection() }
+        themesVm.onProcessStockHandoff(openverseHandoff) { handoffStore.clearPendingSelection() }
         awaitLooperCondition {
             themesVm.uiState.value.stockProcessing is com.catholicstudio.bibleverseposter.ui.screens.themes.StockProcessingUiState.Error
         }
@@ -622,7 +622,7 @@ class StockPhase6FIntegrationTest {
 
         val updatedDraft = draftRepo.getActiveDraft().getOrThrow()!!
         assertEquals(BackgroundSourceType.STOCK, updatedDraft.selectedBackgroundType)
-        assertEquals("pexels:pe-draft-1", updatedDraft.selectedBackgroundId)
+        assertEquals("openverse:ov-draft-1", updatedDraft.selectedBackgroundId)
         assertEquals(exactVerse, updatedDraft.verseText)
         assertEquals("Psalm 51:1", updatedDraft.reference)
         assertEquals("A contrite heart", updatedDraft.reflection)
@@ -641,11 +641,11 @@ class StockPhase6FIntegrationTest {
         val savedPoster = posterRepo.saveNewPosterFromDraft(updatedDraft, "Mercy Stock Poster").getOrThrow()
         assertEquals(exactVerse, savedPoster.verseText)
         assertEquals(BackgroundSourceType.STOCK, savedPoster.backgroundType)
-        assertEquals("pexels:pe-draft-1", savedPoster.backgroundId)
+        assertEquals("openverse:ov-draft-1", savedPoster.backgroundId)
     }
 
     @Test
-    fun `export enforces Pexels composition and locked credit while blocking Pixabay and Unsplash static PNG export`() = runBlocking {
+    fun `export enforces Openverse composition and locked credit while blocking Pixabay and Unsplash static PNG export`() = runBlocking {
         val validPng = createPngBytes(600, 800, android.graphics.Color.rgb(30, 50, 90))
         val tempManager = StockTempFileManager(context)
         val renderer = PosterExportRenderer(context, tempManager)
@@ -653,48 +653,48 @@ class StockPhase6FIntegrationTest {
         val shareHelper = PosterShareHelper(context)
 
         val decoded = BackgroundBitmapCache.decodeValidatedStockBitmap(validPng, 1080).getOrThrow().bitmap
-        val pexelsMeta = StockPosterBackgroundMetadata(
-            stableId = "pexels:locked-1",
-            provider = StockImageProvider.PEXELS,
+        val openverseMeta = StockPosterBackgroundMetadata(
+            stableId = "openverse:locked-1",
+            provider = StockImageProvider.OPENVERSE,
             providerImageId = "locked-1",
             title = "Quiet Dawn",
-            previewUrl = "https://images.pexels.com/photos/locked-1/small.jpg",
-            regularUrl = "https://images.pexels.com/photos/locked-1/large.jpg",
-            downloadUrl = "https://images.pexels.com/photos/locked-1/orig.jpg",
-            sourcePageUrl = "https://www.pexels.com/photo/locked-1/",
+            previewUrl = "https://cdn.example.org/openverse/locked-1/small.jpg",
+            regularUrl = "https://cdn.example.org/openverse/locked-1/large.jpg",
+            downloadUrl = "https://cdn.example.org/openverse/locked-1/orig.jpg",
+            sourcePageUrl = "https://openverse.org/image/locked-1",
             widthPx = 600,
             heightPx = 800,
             photographerName = "Lukas",
-            photographerProfileUrl = "https://www.pexels.com/@lukas",
-            attributionText = "Photo by Lukas on Pexels",
-            licenseName = "Pexels License",
-            licenseUrl = "https://www.pexels.com/license/",
+            photographerProfileUrl = "https://commons.example.org/@lukas",
+            attributionText = "Image by Lukas (CC BY 4.0) via Openverse",
+            licenseName = "CC BY 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by/4.0/",
             downloadTrackingEndpoint = null,
             requiresDownloadTracking = false,
             requiresVisibleExportCredit = true,
             showCreditOnPoster = true
         )
-        val pexelsDraft = PosterDraft(
-            id = "pexels-draft",
+        val openverseDraft = PosterDraft(
+            id = "openverse-draft",
             verseText = "Peace be with you.",
             reference = "John 20:19",
-            selectedBackgroundId = pexelsMeta.stableId,
+            selectedBackgroundId = openverseMeta.stableId,
             selectedBackgroundType = BackgroundSourceType.STOCK,
-            editorState = PosterLayoutPresetDefinitions.classicCatholic().copy(stockBackground = pexelsMeta)
+            editorState = PosterLayoutPresetDefinitions.classicCatholic().copy(stockBackground = openverseMeta)
         )
 
-        // Pexels transformative composition (visible Scripture + locked credit) renders PNG cleanly
+        // Openverse transformative composition (visible Scripture + locked credit) renders PNG cleanly
         val pngWithCredit = renderer.renderPosterBitmap(
-            draft = pexelsDraft,
-            backgroundItem = PosterBackgroundItem.Stock(pexelsMeta),
-            editorState = pexelsDraft.editorState,
+            draft = openverseDraft,
+            backgroundItem = PosterBackgroundItem.Stock(openverseMeta),
+            editorState = openverseDraft.editorState,
             targetWidthPx = 720,
             targetHeightPx = 900,
             preResolvedStockBitmap = decoded
         )
-        // Verify bottom credit pill actually renders onto bottom center of Pexels export
+        // Verify bottom credit pill actually renders onto bottom center of Openverse export
         val builtInCompare = renderer.renderPosterBitmap(
-            draft = pexelsDraft.copy(selectedBackgroundType = BackgroundSourceType.BUILT_IN),
+            draft = openverseDraft.copy(selectedBackgroundType = BackgroundSourceType.BUILT_IN),
             backgroundItem = null,
             editorState = PosterLayoutPresetDefinitions.classicCatholic(),
             targetWidthPx = 720,
@@ -708,12 +708,12 @@ class StockPhase6FIntegrationTest {
         pngWithCredit.recycle()
         builtInCompare.recycle()
 
-        // Blank verse text on Pexels is blocked as non-transformative/standalone export
+        // Blank verse text on Openverse is blocked as non-transformative/standalone export
         val blankVerseFailure = runCatching {
             renderer.renderPosterBitmap(
-                draft = pexelsDraft.copy(verseText = "   "),
-                backgroundItem = PosterBackgroundItem.Stock(pexelsMeta),
-                editorState = pexelsDraft.editorState,
+                draft = openverseDraft.copy(verseText = "   "),
+                backgroundItem = PosterBackgroundItem.Stock(openverseMeta),
+                editorState = openverseDraft.editorState,
                 targetWidthPx = 720,
                 targetHeightPx = 900,
                 preResolvedStockBitmap = decoded
@@ -721,8 +721,25 @@ class StockPhase6FIntegrationTest {
         }.exceptionOrNull()
         assertTrue(blankVerseFailure is StockBackgroundUnavailableException)
 
+        // NoDerivatives (-ND) or Unspecified Openverse licenses are also blocked from static export
+        val ndMeta = openverseMeta.copy(
+            licenseName = "CC BY-ND 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by-nd/4.0/"
+        )
+        val ndExportFailure = runCatching {
+            renderer.renderPosterBitmap(
+                draft = openverseDraft,
+                backgroundItem = PosterBackgroundItem.Stock(ndMeta),
+                editorState = openverseDraft.editorState.copy(stockBackground = ndMeta),
+                targetWidthPx = 720,
+                targetHeightPx = 900,
+                preResolvedStockBitmap = decoded
+            )
+        }.exceptionOrNull()
+        assertTrue(ndExportFailure is StockBackgroundUnavailableException)
+
         // Pixabay and Unsplash are both blocked from static PNG export AND thumbnail generation
-        val pixabayMeta = pexelsMeta.copy(
+        val pixabayMeta = openverseMeta.copy(
             stableId = "pixabay:blocked-1",
             provider = StockImageProvider.PIXABAY,
             providerImageId = "blocked-1",
@@ -730,7 +747,7 @@ class StockPhase6FIntegrationTest {
             requiresVisibleExportCredit = false,
             showCreditOnPoster = true
         )
-        val unsplashMeta = pexelsMeta.copy(
+        val unsplashMeta = openverseMeta.copy(
             stableId = "unsplash:blocked-1",
             provider = StockImageProvider.UNSPLASH,
             providerImageId = "blocked-1",
@@ -747,9 +764,9 @@ class StockPhase6FIntegrationTest {
             val blockedItem = PosterBackgroundItem.Stock(blockedMeta)
             val blockedExport = runCatching {
                 renderer.renderPosterBitmap(
-                    draft = pexelsDraft.copy(selectedBackgroundId = blockedMeta.stableId),
+                    draft = openverseDraft.copy(selectedBackgroundId = blockedMeta.stableId),
                     backgroundItem = blockedItem,
-                    editorState = pexelsDraft.editorState.copy(stockBackground = blockedMeta),
+                    editorState = openverseDraft.editorState.copy(stockBackground = blockedMeta),
                     targetWidthPx = 720,
                     targetHeightPx = 900,
                     preResolvedStockBitmap = decoded
@@ -758,15 +775,15 @@ class StockPhase6FIntegrationTest {
             assertTrue(blockedExport is StockBackgroundUnavailableException)
             assertNull(
                 storageManager.generateThumbnailFile(
-                    draft = pexelsDraft,
+                    draft = openverseDraft,
                     backgroundItem = blockedItem,
-                    editorState = pexelsDraft.editorState.copy(stockBackground = blockedMeta)
+                    editorState = openverseDraft.editorState.copy(stockBackground = blockedMeta)
                 )
             )
         }
         decoded.recycle()
 
-        // Verify ViewModel credit lock on Pexels & Unsplash
+        // Verify ViewModel credit lock on Openverse & Unsplash
         val draftRepo = LocalDraftRepository(database.posterDraftDao())
         val bgRepo = LocalBackgroundRepository(
             database.importedBackgroundDao(),
@@ -775,22 +792,22 @@ class StockPhase6FIntegrationTest {
             ImportedBackgroundStorageManager(context)
         )
         val posterRepo = LocalPosterRepository(database.posterDao(), bgRepo, storageManager)
-        draftRepo.saveDraft(pexelsDraft).getOrThrow()
+        draftRepo.saveDraft(openverseDraft).getOrThrow()
 
-        val pexelsEditorVm = PosterEditorViewModel(
-            draftId = pexelsDraft.id,
+        val openverseEditorVm = PosterEditorViewModel(
+            draftId = openverseDraft.id,
             draftRepository = draftRepo,
             posterRepository = posterRepo,
             backgroundRepository = bgRepo,
             preferencesRepository = FakePreferencesRepository()
         )
-        awaitLooperCondition { pexelsEditorVm.uiState.value.draft != null }
-        pexelsEditorVm.onToggleStockCreditVisibility(false)
-        assertTrue(pexelsEditorVm.uiState.value.editorState.stockBackground!!.shouldRenderVisibleCredit)
+        awaitLooperCondition { openverseEditorVm.uiState.value.draft != null }
+        openverseEditorVm.onToggleStockCreditVisibility(false)
+        assertTrue(openverseEditorVm.uiState.value.editorState.stockBackground!!.shouldRenderVisibleCredit)
 
         // Share intent includes attribution in EXTRA_TEXT alongside FileProvider URI
         val sharePng = storageManager.renderManagedPng(
-            draft = pexelsDraft,
+            draft = openverseDraft,
             backgroundItem = PosterBackgroundItem.BuiltIn(bgRepo.getBuiltInBackgrounds().first()),
             editorState = PosterLayoutPresetDefinitions.classicCatholic(),
             forTemporaryShareCache = true
@@ -800,20 +817,20 @@ class StockPhase6FIntegrationTest {
             title = "Quiet Dawn",
             reference = "John 20:19",
             chooserTitle = "Share",
-            attributionText = "Photo by Lukas on Pexels"
+            attributionText = "Image by Lukas (CC BY 4.0) via Openverse"
         )!!
         @Suppress("DEPRECATION")
         val sendIntent: Intent = chooser.getParcelableExtra(Intent.EXTRA_INTENT)!!
         val extraText = sendIntent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        assertTrue(extraText.contains("Photo by Lukas on Pexels"))
+        assertTrue(extraText.contains("Image by Lukas (CC BY 4.0) via Openverse"))
 
         // When uncached & no preResolvedStockBitmap, PosterExportRenderer throws StockBackgroundUnavailableException
         BackgroundBitmapCache.clearStockEntries()
         val unavailableThrown = runCatching {
             renderer.renderPosterBitmap(
-                draft = pexelsDraft,
-                backgroundItem = PosterBackgroundItem.Stock(pexelsMeta),
-                editorState = pexelsDraft.editorState,
+                draft = openverseDraft,
+                backgroundItem = PosterBackgroundItem.Stock(openverseMeta),
+                editorState = openverseDraft.editorState,
                 targetWidthPx = 400,
                 targetHeightPx = 500,
                 preResolvedStockBitmap = null
@@ -830,10 +847,10 @@ class StockPhase6FIntegrationTest {
                     enabled = true,
                     authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("dev-pixabay-key"))
                 ),
-                StockImageProvider.PEXELS to StockProviderRuntimeConfig(
-                    provider = StockImageProvider.PEXELS,
+                StockImageProvider.OPENVERSE to StockProviderRuntimeConfig(
+                    provider = StockImageProvider.OPENVERSE,
                     enabled = true,
-                    authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("dev-pexels-key"))
+                    authMode = StockProviderAuthMode.PublicAnonymous
                 ),
                 StockImageProvider.UNSPLASH to StockProviderRuntimeConfig(
                     provider = StockImageProvider.UNSPLASH,
@@ -866,25 +883,29 @@ class StockPhase6FIntegrationTest {
                 ),
                 licenseInfo = PixabayCompliancePolicy.defaultLicenseInfo()
             ).getOrThrow()
-            StockImageProvider.PEXELS -> StockImage.createValidated(
-                provider = StockImageProvider.PEXELS,
+            StockImageProvider.OPENVERSE -> StockImage.createValidated(
+                provider = StockImageProvider.OPENVERSE,
                 providerImageId = id,
-                title = "Pexels Olive",
-                previewUrl = "https://images.pexels.com/photos/$id/pexels-small.png",
-                regularUrl = "https://images.pexels.com/photos/$id/pexels-large.png",
-                downloadUrl = "https://images.pexels.com/photos/$id/pexels-orig.png",
-                sourcePageUrl = "https://www.pexels.com/photo/$id/",
+                title = "Openverse Olive",
+                previewUrl = "https://cdn.example.org/openverse/$id/openverse-small.png",
+                regularUrl = "https://cdn.example.org/openverse/$id/openverse-large.png",
+                downloadUrl = "https://cdn.example.org/openverse/$id/openverse-orig.png",
+                sourcePageUrl = "https://openverse.org/image/$id",
                 widthPx = 1200,
                 heightPx = 1800,
                 dominantColorHex = "#445533",
                 tags = listOf("olive"),
                 attribution = StockImageAttribution.createSafe(
-                    provider = StockImageProvider.PEXELS,
+                    provider = StockImageProvider.OPENVERSE,
                     photographerName = "Marcus",
-                    photographerProfileUrl = "https://www.pexels.com/@marcus",
-                    sourcePageUrl = "https://www.pexels.com/photo/$id/"
+                    photographerProfileUrl = "https://commons.example.org/@marcus",
+                    sourcePageUrl = "https://openverse.org/image/$id"
                 ),
-                licenseInfo = PexelsCompliancePolicy.defaultLicenseInfo()
+                licenseInfo = OpenverseCompliancePolicy.resolveLicenseInfo(
+                    rawLicense = "by",
+                    rawLicenseVersion = "4.0",
+                    rawLicenseUrl = "https://creativecommons.org/licenses/by/4.0/"
+                )
             ).getOrThrow()
             StockImageProvider.UNSPLASH -> StockImage.createValidated(
                 provider = StockImageProvider.UNSPLASH,
@@ -913,7 +934,7 @@ class StockPhase6FIntegrationTest {
     private fun toHandoff(image: StockImage): StockImageSelectionHandoff {
         val policy = when (image.provider) {
             StockImageProvider.PIXABAY -> PixabayCompliancePolicy
-            StockImageProvider.PEXELS -> PexelsCompliancePolicy
+            StockImageProvider.OPENVERSE -> OpenverseCompliancePolicy
             StockImageProvider.UNSPLASH -> UnsplashCompliancePolicy
         }
         return StockImageSelectionHandoff(

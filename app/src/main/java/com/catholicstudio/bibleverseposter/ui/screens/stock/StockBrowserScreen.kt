@@ -231,8 +231,8 @@ fun StockBrowserScreen(
                     val providerOptions = listOf(
                         StockProviderFilter.ALL to null,
                         StockProviderFilter.PIXABAY to StockImageProvider.PIXABAY.displayName,
-                        StockProviderFilter.PEXELS to StockImageProvider.PEXELS.displayName,
-                        StockProviderFilter.UNSPLASH to StockImageProvider.UNSPLASH.displayName
+                        StockProviderFilter.UNSPLASH to StockImageProvider.UNSPLASH.displayName,
+                        StockProviderFilter.OPENVERSE to StockImageProvider.OPENVERSE.displayName
                     )
                     items(providerOptions, key = { it.first.name }) { (filter, explicitName) ->
                         val label = explicitName ?: stringResource(R.string.stock_provider_all)

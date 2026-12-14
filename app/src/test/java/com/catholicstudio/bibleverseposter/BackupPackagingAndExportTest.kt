@@ -203,7 +203,7 @@ class BackupPackagingAndExportTest {
             val shareCacheFile = File(File(context.cacheDir, "shared_exports").apply { mkdirs() }, "share.png")
                 .apply { writeText("DO_NOT_BACKUP_SHARE") }
             stockTempFileManager.writeTempFile(
-                stableId = "pexels:999",
+                stableId = "openverse:999",
                 bytes = createValidImageBytes(Bitmap.CompressFormat.JPEG, 128, 128, Color.GREEN),
                 extension = "jpg",
                 ttlMs = 60_000L
@@ -242,7 +242,7 @@ class BackupPackagingAndExportTest {
             )
             val encodedCustomStateJson = PosterEditorStateCodec.encode(customEditorState)
 
-            // Stock poster metadata (Pexels/Unsplash) — metadata only, never bytes
+            // Stock poster metadata (Openverse/Unsplash) — metadata only, never bytes
             val stockMeta = StockPosterBackgroundMetadata(
                 stableId = "unsplash:u-42",
                 provider = StockImageProvider.UNSPLASH,
@@ -502,10 +502,10 @@ class BackupPackagingAndExportTest {
             put("aspectRatio", "RATIO_4_5")
             put("apiKey", "SECRET_SHOULD_BE_STRIPPED")
             put("stockBackground", JSONObject().apply {
-                put("stableId", "pexels:101")
-                put("provider", "PEXELS")
+                put("stableId", "openverse:101")
+                put("provider", "OPENVERSE")
                 put("providerImageId", "101")
-                put("previewUrl", "https://images.pexels.com/photos/101/preview.jpg")
+                put("previewUrl", "https://cdn.example.org/openverse/101/preview.jpg")
                 put("regularUrl", "file:///data/user/0/secret/local.jpg")
                 put("clientToken", "BEARER_TOKEN_LEAK")
                 put("filePath", "/data/user/0/com.catholicstudio/cache/stock.jpg")
@@ -519,7 +519,7 @@ class BackupPackagingAndExportTest {
         assertFalse(stock.has("clientToken"))
         assertFalse(stock.has("filePath"))
         assertFalse(stock.has("regularUrl")) // stripped because not https://
-        assertEquals("https://images.pexels.com/photos/101/preview.jpg", stock.getString("previewUrl"))
+        assertEquals("https://cdn.example.org/openverse/101/preview.jpg", stock.getString("previewUrl"))
     }
 
     @Test

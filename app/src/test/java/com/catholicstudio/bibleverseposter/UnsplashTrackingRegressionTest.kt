@@ -22,7 +22,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRe
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResponse
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.data.repository.LocalBackgroundRepository
@@ -215,7 +215,7 @@ class UnsplashTrackingRegressionTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, httpClient),
-                PexelsProvider(configProvider, httpClient),
+                OpenverseProvider(configProvider, httpClient),
                 unsplashProvider
             )
         )
@@ -432,7 +432,7 @@ class UnsplashTrackingRegressionTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, httpClient),
-                PexelsProvider(configProvider, httpClient),
+                OpenverseProvider(configProvider, httpClient),
                 UnsplashProvider(configProvider, httpClient)
             )
         )
@@ -516,8 +516,8 @@ class UnsplashTrackingRegressionTest {
                     enabled = false,
                     authMode = StockProviderAuthMode.Unconfigured
                 ),
-                StockImageProvider.PEXELS to StockProviderRuntimeConfig(
-                    provider = StockImageProvider.PEXELS,
+                StockImageProvider.OPENVERSE to StockProviderRuntimeConfig(
+                    provider = StockImageProvider.OPENVERSE,
                     enabled = false,
                     authMode = StockProviderAuthMode.Unconfigured
                 ),

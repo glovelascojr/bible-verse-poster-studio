@@ -112,11 +112,20 @@ class UnsplashProvider(
         return when (val httpResult = httpClient.execute(httpRequest)) {
             is StockHttpResult.Success -> {
                 updateRateLimitSnapshot(httpResult.response.headers)
-                val parsed = UnsplashResponseParser.parseSearchPage(
-                    jsonBody = httpResult.response.body,
-                    request = request,
-                    utmSource = utmSource
-                )
+                val parsed = if (NormalizedStockProxyResponseParser.isNormalizedPayload(httpResult.response.body)) {
+                    NormalizedStockProxyResponseParser.parseSearchPage(
+                        jsonBody = httpResult.response.body,
+                        expectedProvider = provider,
+                        request = request,
+                        utmSource = utmSource
+                    )
+                } else {
+                    UnsplashResponseParser.parseSearchPage(
+                        jsonBody = httpResult.response.body,
+                        request = request,
+                        utmSource = utmSource
+                    )
+                }
                 parsed.fold(
                     onSuccess = { page ->
                         searchCache.put(request, page)
@@ -319,14 +328,26 @@ class UnsplashProvider(
         }
 
         return when (val authMode = config.authMode) {
-            StockProviderAuthMode.Unconfigured -> null
+            StockProviderAuthMode.Unconfigured,
+            StockProviderAuthMode.PublicAnonymous -> null
             is StockProviderAuthMode.BackendProxy -> {
                 val proxyBase = StockUrlValidator.sanitizeHttpsUrlOrNull(authMode.proxyBaseUrl)
                     ?: return null
-                val endpoint = if (proxyBase.endsWith("/search/photos") || proxyBase.endsWith("/search")) {
+                val isUnifiedWorkerEndpoint = proxyBase.endsWith("/stock/search")
+                val endpoint = if (isUnifiedWorkerEndpoint ||
+                    proxyBase.endsWith("/search/photos") ||
+                    proxyBase.endsWith("/search")
+                ) {
                     proxyBase
                 } else {
                     "${proxyBase.trimEnd('/')}/search/photos"
+                }
+                val proxyParams = if (isUnifiedWorkerEndpoint) {
+                    linkedMapOf("provider" to provider.id).apply {
+                        putAll(params)
+                    }
+                } else {
+                    params
                 }
                 val headers = buildMap {
                     put("Accept-Version", API_VERSION_V1)
@@ -338,7 +359,7 @@ class UnsplashProvider(
                     url = endpoint,
                     method = StockHttpMethod.GET,
                     headers = headers,
-                    queryParameters = params
+                    queryParameters = proxyParams
                 )
             }
             is StockProviderAuthMode.UserProvidedDevKey -> {
@@ -367,16 +388,25 @@ class UnsplashProvider(
         trackingEndpoint: String
     ): StockHttpRequest? {
         return when (val authMode = config.authMode) {
-            StockProviderAuthMode.Unconfigured -> null
+            StockProviderAuthMode.Unconfigured,
+            StockProviderAuthMode.PublicAnonymous -> null
             is StockProviderAuthMode.BackendProxy -> {
-                // Production apps should route download_location tracking through their backend proxy
-                // so the server attaches Unsplash's confidential Client-ID access key.
+                // Production apps route download_location tracking through the Cloudflare Worker
+                // proxy so the server attaches Unsplash's confidential Client-ID access key.
                 val proxyBase = StockUrlValidator.sanitizeHttpsUrlOrNull(authMode.proxyBaseUrl)
                     ?: return null
-                val proxyRoot = proxyBase
-                    .removeSuffix("/search/photos")
-                    .removeSuffix("/search")
-                    .trimEnd('/')
+                val trackingUrl = when {
+                    proxyBase.endsWith("/stock/unsplash/track-download") -> proxyBase
+                    proxyBase.endsWith("/stock/search") ->
+                        "${proxyBase.removeSuffix("/stock/search")}/stock/unsplash/track-download"
+                    else -> {
+                        val proxyRoot = proxyBase
+                            .removeSuffix("/search/photos")
+                            .removeSuffix("/search")
+                            .trimEnd('/')
+                        "$proxyRoot/track-download"
+                    }
+                }
                 val headers = buildMap {
                     put("Accept-Version", API_VERSION_V1)
                     authMode.clientToken?.takeIf { !it.isBlank }?.useSecret { token ->
@@ -384,7 +414,7 @@ class UnsplashProvider(
                     }
                 }
                 StockHttpRequest(
-                    url = "$proxyRoot/track-download",
+                    url = trackingUrl,
                     method = StockHttpMethod.GET,
                     headers = headers,
                     queryParameters = linkedMapOf(

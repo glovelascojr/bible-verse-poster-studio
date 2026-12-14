@@ -34,7 +34,7 @@ import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpRe
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResponse
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockHttpResult
 import com.catholicstudio.bibleverseposter.data.remote.stock.network.StockNetworkConfig
-import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PexelsProvider
+import com.catholicstudio.bibleverseposter.data.remote.stock.providers.OpenverseProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.PixabayProvider
 import com.catholicstudio.bibleverseposter.data.remote.stock.providers.UnsplashProvider
 import com.catholicstudio.bibleverseposter.data.repository.LocalBackgroundRepository
@@ -51,7 +51,7 @@ import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.model.StockPosterBackgroundMetadata
 import com.catholicstudio.bibleverseposter.domain.repository.PreferencesRepository
 import com.catholicstudio.bibleverseposter.domain.repository.StudioPreferences
-import com.catholicstudio.bibleverseposter.domain.stock.PexelsCompliancePolicy
+import com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.PixabayCompliancePolicy
 import com.catholicstudio.bibleverseposter.domain.stock.RedactedCredential
 import com.catholicstudio.bibleverseposter.domain.stock.StockImageSelectionHandoff
@@ -182,7 +182,7 @@ class StockPhase6FRobolectricUiTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, fakeHttp),
-                PexelsProvider(configProvider, fakeHttp),
+                OpenverseProvider(configProvider, fakeHttp),
                 UnsplashProvider(configProvider, fakeHttp)
             )
         )
@@ -200,30 +200,34 @@ class StockPhase6FRobolectricUiTest {
         val handoffStore = StockSelectionHandoffStore()
         val handoff = StockImageSelectionHandoff(
             stockImage = StockImage.createValidated(
-                provider = StockImageProvider.PEXELS,
+                provider = StockImageProvider.OPENVERSE,
                 providerImageId = "ui-retry-1",
                 title = "Peaceful Chapel",
-                previewUrl = "https://images.pexels.com/photos/chapel_640.png",
-                regularUrl = "https://images.pexels.com/photos/chapel_1280.png",
-                downloadUrl = "https://images.pexels.com/photos/chapel_orig.png",
-                sourcePageUrl = "https://www.pexels.com/photo/chapel-1/",
+                previewUrl = "https://cdn.example.org/openverse/chapel_640.png",
+                regularUrl = "https://cdn.example.org/openverse/chapel_1280.png",
+                downloadUrl = "https://cdn.example.org/openverse/chapel_orig.png",
+                sourcePageUrl = "https://openverse.org/image/ui-retry-1",
                 widthPx = 1080,
                 heightPx = 1440,
                 dominantColorHex = "#332211",
                 tags = listOf("chapel"),
                 attribution = StockImageAttribution.createSafe(
-                    StockImageProvider.PEXELS,
+                    StockImageProvider.OPENVERSE,
                     "Lucia",
-                    "https://www.pexels.com/@lucia",
-                    "https://www.pexels.com/photo/chapel-1/"
+                    "https://commons.example.org/@lucia",
+                    "https://openverse.org/image/ui-retry-1"
                 ),
-                licenseInfo = PexelsCompliancePolicy.defaultLicenseInfo()
+                licenseInfo = OpenverseCompliancePolicy.resolveLicenseInfo(
+                    rawLicense = "by",
+                    rawLicenseVersion = "4.0",
+                    rawLicenseUrl = "https://creativecommons.org/licenses/by/4.0/"
+                )
             ).getOrThrow(),
-            resolvedDownloadUrl = "https://images.pexels.com/photos/chapel_1280.png",
+            resolvedDownloadUrl = "https://cdn.example.org/openverse/chapel_1280.png",
             targetMaxEdgePx = 1080,
             requiresDownloadTracking = false,
             downloadTrackingEndpoint = null,
-            attributionText = "Photo by Lucia on Pexels"
+            attributionText = "Image by Lucia (CC BY 4.0) via Openverse"
         )
         handoffStore.setPendingSelection(handoff)
 
@@ -283,7 +287,7 @@ class StockPhase6FRobolectricUiTest {
         val saved = runBlocking { draftRepo.getActiveDraft().getOrThrow()!! }
         assertEquals(exactVerse, saved.verseText)
         assertEquals(BackgroundSourceType.STOCK, saved.selectedBackgroundType)
-        assertEquals("pexels:ui-retry-1", saved.selectedBackgroundId)
+        assertEquals("openverse:ui-retry-1", saved.selectedBackgroundId)
     }
 
     @Test
@@ -363,7 +367,7 @@ class StockPhase6FRobolectricUiTest {
     }
 
     @Test
-    fun `PosterEditorScreen enforces Pexels reload recovery and locked credit while Unsplash hotlinks without caching bytes and blocks static export`() {
+    fun `PosterEditorScreen enforces Openverse reload recovery and locked credit while Unsplash hotlinks without caching bytes and blocks static export`() {
         val draftRepo = LocalDraftRepository(database.posterDraftDao())
         val bgRepo = LocalBackgroundRepository(
             database.importedBackgroundDao(),
@@ -406,7 +410,7 @@ class StockPhase6FRobolectricUiTest {
         val registry = StockBackgroundProviderRegistry(
             listOf(
                 PixabayProvider(configProvider, fakeHttp),
-                PexelsProvider(configProvider, fakeHttp),
+                OpenverseProvider(configProvider, fakeHttp),
                 UnsplashProvider(configProvider, fakeHttp)
             )
         )
@@ -416,39 +420,39 @@ class StockPhase6FRobolectricUiTest {
             tempManager
         )
 
-        val pexelsMeta = StockPosterBackgroundMetadata(
-            stableId = "pexels:pe-editor-1",
-            provider = StockImageProvider.PEXELS,
-            providerImageId = "pe-editor-1",
+        val openverseMeta = StockPosterBackgroundMetadata(
+            stableId = "openverse:ov-editor-1",
+            provider = StockImageProvider.OPENVERSE,
+            providerImageId = "ov-editor-1",
             title = "Amber Sky",
-            previewUrl = "https://images.pexels.com/photos/amber_640.png",
-            regularUrl = "https://images.pexels.com/photos/amber_1280.png",
-            downloadUrl = "https://images.pexels.com/photos/amber_orig.png",
-            sourcePageUrl = "https://www.pexels.com/photo/amber-1/",
+            previewUrl = "https://cdn.example.org/openverse/amber_640.png",
+            regularUrl = "https://cdn.example.org/openverse/amber_1280.png",
+            downloadUrl = "https://cdn.example.org/openverse/amber_orig.png",
+            sourcePageUrl = "https://openverse.org/image/ov-editor-1",
             widthPx = 1080,
             heightPx = 1440,
             photographerName = "Teresa",
-            photographerProfileUrl = "https://www.pexels.com/@teresa",
-            attributionText = "Photo by Teresa on Pexels",
-            licenseName = "Pexels License",
-            licenseUrl = "https://www.pexels.com/license/",
+            photographerProfileUrl = "https://commons.example.org/@teresa",
+            attributionText = "Image by Teresa (CC BY 4.0) via Openverse",
+            licenseName = "CC BY 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by/4.0/",
             downloadTrackingEndpoint = null,
             requiresDownloadTracking = false,
             requiresVisibleExportCredit = true,
             showCreditOnPoster = true
         )
-        val pexelsDraft = PosterDraft(
-            id = "editor-pexels",
+        val openverseDraft = PosterDraft(
+            id = "editor-openverse",
             verseText = "The Lord is my light.",
             reference = "Psalm 27:1",
-            selectedBackgroundId = pexelsMeta.stableId,
+            selectedBackgroundId = openverseMeta.stableId,
             selectedBackgroundType = BackgroundSourceType.STOCK,
-            editorState = PosterLayoutPresetDefinitions.classicCatholic().copy(stockBackground = pexelsMeta)
+            editorState = PosterLayoutPresetDefinitions.classicCatholic().copy(stockBackground = openverseMeta)
         )
-        runBlocking { draftRepo.saveDraft(pexelsDraft).getOrThrow() }
+        runBlocking { draftRepo.saveDraft(openverseDraft).getOrThrow() }
 
-        val pexelsVm = PosterEditorViewModel(
-            draftId = pexelsDraft.id,
+        val openverseVm = PosterEditorViewModel(
+            draftId = openverseDraft.id,
             draftRepository = draftRepo,
             posterRepository = posterRepo,
             backgroundRepository = bgRepo,
@@ -530,7 +534,7 @@ class StockPhase6FRobolectricUiTest {
             stockImageProcessingService = manager
         )
 
-        val activeVmState = androidx.compose.runtime.mutableStateOf(pexelsVm)
+        val activeVmState = androidx.compose.runtime.mutableStateOf(openverseVm)
 
         composeTestRule.setContent {
             val currentVm = activeVmState.value
@@ -591,7 +595,7 @@ class StockPhase6FRobolectricUiTest {
             }
         }
 
-        // 1. Pexels offline -> unavailable banner + locked credit note + reload recovery
+        // 1. Openverse offline -> unavailable banner + locked credit note + reload recovery
         composeTestRule.waitUntil(timeoutMillis = 5_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             runCatching {
@@ -605,7 +609,7 @@ class StockPhase6FRobolectricUiTest {
         composeTestRule.onNodeWithTag("editor_tab_background").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_stock_attribution_card").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Photo by Teresa on Pexels").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Image by Teresa (CC BY 4.0) via Openverse").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_stock_credit_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("editor_stock_credit_required_note")
             .performScrollTo()
@@ -615,8 +619,8 @@ class StockPhase6FRobolectricUiTest {
         composeTestRule.onNodeWithTag("editor_stock_reload_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            pexelsVm.uiState.value.stockBackgroundAvailable &&
-                !pexelsVm.uiState.value.isReloadingStockBackground
+            openverseVm.uiState.value.stockBackgroundAvailable &&
+                !openverseVm.uiState.value.isReloadingStockBackground
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_stock_unavailable_banner").assertDoesNotExist()
@@ -669,10 +673,10 @@ class StockPhase6FRobolectricUiTest {
                     enabled = true,
                     authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("dev-px"))
                 ),
-                StockImageProvider.PEXELS to StockProviderRuntimeConfig(
-                    provider = StockImageProvider.PEXELS,
+                StockImageProvider.OPENVERSE to StockProviderRuntimeConfig(
+                    provider = StockImageProvider.OPENVERSE,
                     enabled = true,
-                    authMode = StockProviderAuthMode.UserProvidedDevKey(RedactedCredential.fromRaw("dev-pe"))
+                    authMode = StockProviderAuthMode.PublicAnonymous
                 ),
                 StockImageProvider.UNSPLASH to StockProviderRuntimeConfig(
                     provider = StockImageProvider.UNSPLASH,

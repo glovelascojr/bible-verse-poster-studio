@@ -36,7 +36,8 @@ interface StockBinaryDownloader {
     suspend fun downloadImageBytes(
         url: String,
         allowedHostSuffixes: Set<String>,
-        maxBytes: Long = DEFAULT_MAX_STOCK_IMAGE_BYTES
+        maxBytes: Long = DEFAULT_MAX_STOCK_IMAGE_BYTES,
+        allowAnyPublicHttpsHost: Boolean = false
     ): StockBinaryDownloadResult
 
     companion object {
@@ -62,7 +63,8 @@ class OkHttpStockBinaryDownloader(
     override suspend fun downloadImageBytes(
         url: String,
         allowedHostSuffixes: Set<String>,
-        maxBytes: Long
+        maxBytes: Long,
+        allowAnyPublicHttpsHost: Boolean
     ): StockBinaryDownloadResult {
         val trimmedUrl = url.trim()
         if (requireHttpsAndAllowlist) {
@@ -72,7 +74,7 @@ class OkHttpStockBinaryDownloader(
                     safeMessage = "Blocked non-HTTPS or unsafe stock image URL."
                 )
             }
-            if (!StockUrlValidator.isAllowedHost(trimmedUrl, allowedHostSuffixes)) {
+            if (!allowAnyPublicHttpsHost && !StockUrlValidator.isAllowedHost(trimmedUrl, allowedHostSuffixes)) {
                 return StockBinaryDownloadResult.Failure(
                     title = "Disallowed Image Host",
                     safeMessage = "Blocked stock image URL from an untrusted host."

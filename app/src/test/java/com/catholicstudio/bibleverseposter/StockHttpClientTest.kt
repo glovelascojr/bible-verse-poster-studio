@@ -75,7 +75,7 @@ class StockHttpClientTest {
             }
         )
 
-        val result = client.execute(StockHttpRequest(url = "http://api.pexels.com/v1/search"))
+        val result = client.execute(StockHttpRequest(url = "http://api.openverse.org/v1/images/"))
         assertTrue(result is StockHttpResult.Failure)
         assertTrue((result as StockHttpResult.Failure).error is StockHttpError.InvalidRequest)
         assertFalse(factoryCalled)
@@ -104,7 +104,7 @@ class StockHttpClientTest {
 
         val result = client.execute(
             StockHttpRequest(
-                url = "https://api.pexels.com/v1/search",
+                url = "https://api.openverse.org/v1/images/",
                 headers = mapOf("Authorization" to "secret-token-xyz")
             )
         )

@@ -108,7 +108,7 @@ sealed class StockDownloadTrackingResult {
 
 /**
  * Modular contract for an independent stock-background provider adapter
- * (Pixabay, Pexels, Unsplash).
+ * (Pixabay, Unsplash, Openverse).
  */
 interface StockBackgroundProvider {
     val provider: StockImageProvider

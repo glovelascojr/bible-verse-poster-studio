@@ -1,0 +1,12 @@
+# Cloudflare Workers Free configuration for Bible Verse Poster Studio stock proxy.
+# Deploy manually via Wrangler CLI (`npx wrangler deploy`) or Cloudflare Dashboard.
+# NEVER put PIXABAY_API_KEY or UNSPLASH_ACCESS_KEY inside this file or any [vars] block.
+# Set them strictly as Cloudflare Worker Secrets (`npx wrangler secret put PIXABAY_API_KEY`).
+
+name = "bible-verse-poster-stock-proxy"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[observability]
+enabled = false

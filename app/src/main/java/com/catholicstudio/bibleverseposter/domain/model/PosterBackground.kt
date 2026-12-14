@@ -123,6 +123,19 @@ data class StockPosterBackgroundMetadata(
     fun toStockImage(): StockImage {
         val policy = StockProviderCompliancePolicy.forProvider(provider)
         val defaultLicense = policy.defaultLicenseInfo()
+        val resolvedLicense = if (provider == StockImageProvider.OPENVERSE) {
+            com.catholicstudio.bibleverseposter.domain.stock.OpenverseCompliancePolicy
+                .resolveLicenseInfoFromStoredLabel(
+                    storedLicenseName = licenseName,
+                    storedLicenseUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(licenseUrl)
+                )
+        } else {
+            defaultLicense.copy(
+                licenseName = licenseName.ifBlank { defaultLicense.licenseName },
+                licenseUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(licenseUrl) ?: defaultLicense.licenseUrl,
+                requiresDownloadTracking = requiresDownloadTracking
+            )
+        }
         val attribution = StockImageAttribution(
             photographerName = photographerName,
             photographerProfileUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(photographerProfileUrl),
@@ -144,11 +157,7 @@ data class StockPosterBackgroundMetadata(
             dominantColorHex = null,
             tags = emptyList(),
             attribution = attribution,
-            licenseInfo = defaultLicense.copy(
-                licenseName = licenseName.ifBlank { defaultLicense.licenseName },
-                licenseUrl = StockUrlValidator.sanitizeHttpsUrlOrNull(licenseUrl) ?: defaultLicense.licenseUrl,
-                requiresDownloadTracking = requiresDownloadTracking
-            ),
+            licenseInfo = resolvedLicense,
             downloadTrackingToken = StockUrlValidator.sanitizeHttpsUrlOrNull(downloadTrackingEndpoint)
         )
     }

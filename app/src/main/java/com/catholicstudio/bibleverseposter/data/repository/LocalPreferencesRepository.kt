@@ -3,6 +3,7 @@ package com.catholicstudio.bibleverseposter.data.repository
 import com.catholicstudio.bibleverseposter.data.local.datastore.StudioPreferencesDataStore
 import com.catholicstudio.bibleverseposter.domain.model.AppThemeMode
 import com.catholicstudio.bibleverseposter.domain.model.AspectRatioPreset
+import com.catholicstudio.bibleverseposter.domain.model.StockImageProvider
 import com.catholicstudio.bibleverseposter.domain.repository.PreferencesRepository
 import com.catholicstudio.bibleverseposter.domain.repository.StudioPreferences
 import kotlinx.coroutines.flow.Flow
@@ -23,5 +24,9 @@ class LocalPreferencesRepository(
 
     override suspend fun setDefaultLanguage(language: String) {
         dataStore.updateDefaultLanguage(language)
+    }
+
+    override suspend fun setStockProviderEnabled(provider: StockImageProvider, enabled: Boolean) {
+        dataStore.updateStockProviderEnabled(provider, enabled)
     }
 }
